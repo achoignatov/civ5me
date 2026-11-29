@@ -121,16 +121,18 @@ IMPROVEMENTS = [
          scale=0.25,
          name_keys=['TXT_KEY_CITY_NAME_MEC_MINAS_MORGUL'],
          aliases=['Minas Morgul', 'MinasMorgul', 'Minas Ithil', 'Morgul']),
-    # Minas Tirith (tools/landmarks/models/minas_tirith.py, 2026-11-25): Gondor's capital, fitting its own hex: the seven
-    # walled circles cut into Mount Mindolluin, the prow, ~350 houses, bastions and staggered gates, the Citadel with
-    # the Tower of Ecthelion and its silver spire, the Court of the Fountain with the White Tree in blossom, and the
-    # King's banner swinging on its pole (the only moving part). Static part 28.1k vertices (mountain + the city's
-    # stone), skinned part 25.7k (everything built on it, on the still bone eyeroot); 2 x 2048 baked. Authored 1:1 in
-    # in-game units: about +-32.5 x (-36..+38) (inside the hex), 62 high with the banner.
+    # Minas Tirith v2 (tools/landmarks/models/minas_tirith.py, 2026-11-29, a complete redesign; v1 with Mount
+    # Mindolluin in git history): Gondor's capital, fitting its own hex, NO mountain: the seven walled circles rising as
+    # a tall stepped cone (Carn Dum's proportions), the prow of rock level with the Citadel out to its point over the
+    # Great Gate, the staggered gates, houses stacked against the walls, the Tower of Ecthelion (pinnacle 141) and THE
+    # WHITE TREE in flower in the Court of the Fountain (its own model and texture: twisted trunk, ~600 branches,
+    # hanging sprays of leaves dark above and silver beneath, white blossom), the King's banner swinging (the only
+    # moving part). Static main + 5 extra statics (walls, town, town2, citadel, tree), each 2048 baked; skinned banner.
     dict(key='MINAS_TIRITH', civ='CIVILIZATION_MEC_GONDOR', title='Minas Tirith', dir='MinasTirith',
          gr2='MEC_LM_MinasTirith.gr2',
-         textures=['Generic_Grey_8.dds', 'MEC_LM_MinasTirith_DIFF.dds', 'MEC_LM_MinasTirith_SREF.dds',
-                   'MEC_LM_MinasTirith_Eye_DIFF.dds', 'MEC_LM_MinasTirith_Eye_SREF.dds'],
+         textures=['Generic_Grey_8.dds', 'MEC_LM_MinasTirith_DIFF.dds', 'MEC_LM_MinasTirith_SREF.dds'] +
+                  ['MEC_LM_MinasTirith_%d_%s.dds' % (k, t) for k in (2, 3, 4, 5, 6) for t in ('DIFF', 'SREF')] +
+                  ['MEC_LM_MinasTirith_Eye_DIFF.dds', 'MEC_LM_MinasTirith_Eye_SREF.dds'],
          animation=('MEC_LM_MinasTirith_Idle.gr2', 'Idle'),
          scale=0.25,
          name_keys=['TXT_KEY_CITY_NAME_MEC_MINAS_TIRITH'],

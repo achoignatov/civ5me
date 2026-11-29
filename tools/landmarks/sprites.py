@@ -256,3 +256,155 @@ def fern(seed, px=512, fronds=9, base=(0.24, 0.36, 0.13), tip=(0.42, 0.55, 0.22)
                         _over(img, np.clip(col * (0.9 + 0.2 * u), 0, 1), cov, int(lx) - gg, int(ly) - gg)
             prev = (x, y)
     return np.clip(np.rint(img * 255), 0, 255).astype(np.uint8)
+
+
+# ------------------------------------------------------------------------------------------- the White Tree (Gondor)
+def _leaf(img, x, y, ang, L, W, col, rib, s):
+    """One long, shapely (lanceolate) leaf with its stalk at (x, y) pointing along ang, painted over img: widest a
+    third of the way out, a fine point, a lit and a shaded half, the midrib in `rib`."""
+    g = int(L + 4)
+    yy, xx = np.mgrid[-g:g + 1, -g:g + 1].astype(np.float32)
+    ca, sa = math.cos(ang), math.sin(ang)
+    u = (xx + 0.5) * ca + (yy + 0.5) * sa
+    v = -(xx + 0.5) * sa + (yy + 0.5) * ca
+    t = np.clip(u / L, 0, 1)
+    half = 0.5 * W * np.clip(np.sin(np.pi * t ** 0.75), 0, 1) ** 0.8
+    d = np.abs(v) - half
+    d = np.where((u < 0) | (u > L), 99.0, d)
+    cov = np.clip(0.5 - d, 0, 1)
+    rgb = np.broadcast_to(np.asarray(col, np.float32), xx.shape + (3,)).copy()
+    rgb *= np.where(v > 0, 1.07, 0.9)[..., None]
+    rgb = np.where((np.abs(v) < 0.7 * s)[..., None] & (t > 0.04)[..., None] & (t < 0.9)[..., None],
+                   np.asarray(rib, np.float32), rgb)
+    _over(img, np.clip(rgb, 0, 1), cov, int(x) - g, int(y) - g)
+
+
+def _twig_line(img, pts, r0, r1, col, s):
+    n = len(pts)
+    for i in range(n - 1):
+        (x0, y0), (x1, y1) = pts[i], pts[i + 1]
+        L = int(math.hypot(x1 - x0, y1 - y0)) + 1
+        for t in np.linspace(0, 1, max(2, L)):
+            q = (i + t) / (n - 1)
+            x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+            r = (r0 + (r1 - r0) * q) * s
+            g = int(r) + 2
+            yy, xx = np.mgrid[-g:g + 1, -g:g + 1]
+            cov = np.clip(r - np.hypot(xx - (x - int(x)), yy - (y - int(y))) + 0.5, 0, 1)
+            _over(img, np.asarray(col, np.float32), cov, int(x) - g, int(y) - g)
+
+
+TREE_GREEN = (0.13, 0.22, 0.13)       # Tolkien: the leaves "dark above and silver beneath"
+TREE_SILVER = (0.76, 0.80, 0.79)
+
+
+def white_tree_spray(seed, px=512, silver=0.4, light=0.0):
+    """A HANGING spray of the White Tree (the sapling Aragorn found: "leaves long and shapely, dark above and silver
+    beneath"): a pale twig from the top middle (where the card hangs from its branch) falling and forking, its long
+    leaves hanging from it on short stalks, some turned to show the silver underside. light: -0.15 .. +0.15."""
+    rng = np.random.default_rng(seed)
+    img = np.zeros((px, px, 4), np.float32)
+    s = px / 512.0
+    bark = (0.80, 0.78, 0.72)
+    stems = []
+
+    def stem(x, y, ang, L, r0, depth):
+        pts = [(x, y)]
+        a = ang
+        for i in range(8):
+            a += rng.normal(0, 0.08) + 0.04 * math.copysign(1, math.sin(a)) * 0      # gentle wander
+            x, y = x + math.sin(a) * L / 8, y + math.cos(a) * L / 8
+            pts.append((x, y))
+        stems.append((pts, r0, depth))
+        if depth < 3:
+            for k in range((4, 2, 1)[depth]):
+                j = int(rng.integers(1, 6))
+                side = -1 if (k + depth) % 2 else 1
+                stem(pts[j][0], pts[j][1], a + side * rng.uniform(0.4, 0.85), L * rng.uniform(0.4, 0.62), r0 * 0.6,
+                     depth + 1)
+    stem(0.5 * px + rng.normal(0, 6 * s), 0.0, rng.normal(0, 0.1), 0.8 * px, 3.2, 0)
+    # leaves first along every stem (back ones darker), the twigs drawn over them
+    leaves = []
+    for pts, r0, depth in stems:
+        for i in range(1, len(pts)):
+            for _ in range(3 if depth < 2 else 2):
+                x, y = pts[i]
+                side = rng.choice((-1, 1))
+                tx, ty = pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]
+                base = math.atan2(ty, tx)
+                ang = base + side * rng.uniform(0.35, 0.95)                    # out and down along the twig
+                ang = ang * 0.75 + math.pi / 2 * 0.25                          # gravity: they hang
+                L = rng.uniform(38, 62) * s * (1.0 - 0.12 * depth)
+                leaves.append((x, y, ang, L, L * rng.uniform(0.2, 0.26), rng.uniform()))
+    leaves.sort(key=lambda q: q[5])
+    for (x, y, ang, L, W, depth) in leaves:
+        sh = 0.78 + 0.3 * depth + light + 0.12 * (1 - y / px)
+        if rng.uniform() < silver:
+            col = _hsv(TREE_SILVER, rng.normal(0, 0.01), rng.normal(0, 0.03), rng.normal(0, 0.04)) * min(1.1, sh)
+            rib = col * 1.06
+        else:
+            col = _hsv(TREE_GREEN, rng.normal(0, 0.02), rng.normal(0, 0.06), rng.normal(0, 0.03)) * sh
+            rib = col * 1.35
+        _leaf(img, x, y, ang, L, W, col, rib, s)
+    for pts, r0, depth in stems:
+        _twig_line(img, pts, r0, max(0.7, r0 * 0.35), bark, s)
+    return np.clip(np.rint(img * 255), 0, 255).astype(np.uint8)
+
+
+def white_blossom(seed, px=512, n=58, leaves=34):
+    """A cluster of the White Tree's flowers ("white petals shone like the sunlit snow"): five-petalled blossoms in a
+    rounded head over a few dark leaves; each petal cupped (lit at the top, shaded below), a pale gold heart with
+    stamens."""
+    rng = np.random.default_rng(seed)
+    img = np.zeros((px, px, 4), np.float32)
+    s = px / 512.0
+    lobes = [(0.5, 0.5, 0.3)] + [(0.5 + 0.2 * math.cos(a), 0.5 + 0.18 * math.sin(a), rng.uniform(0.15, 0.21))
+                                 for a in np.linspace(0, 2 * math.pi, 6)[:-1] + rng.uniform(0, 1)]
+
+    def inside(x, y):
+        return any((x - cx) ** 2 + (y - cy) ** 2 < r * r for cx, cy, r in lobes)
+    for _ in range(leaves):                                   # dark leaves behind the flowers, pointing out
+        while True:
+            x, y = rng.uniform(0.1, 0.9), rng.uniform(0.1, 0.9)
+            if inside(x, y):
+                break
+        ang = math.atan2(y - 0.5, x - 0.5) + rng.normal(0, 0.5)
+        L = rng.uniform(55, 80) * s
+        col = _hsv(TREE_GREEN, rng.normal(0, 0.02), rng.normal(0, 0.05), rng.normal(0, 0.03)) * rng.uniform(0.8, 1.05)
+        if rng.uniform() < 0.3:
+            col = np.asarray(TREE_SILVER, np.float32) * rng.uniform(0.85, 1.0)
+        _leaf(img, x * px, y * px, ang, L, L * 0.24, col, col * 1.2, s)
+    flowers = []
+    while len(flowers) < n:
+        x, y = rng.uniform(0.12, 0.88), rng.uniform(0.12, 0.88)
+        if inside(x, y):
+            flowers.append((x, y, rng.uniform()))
+    flowers.sort(key=lambda q: q[2])
+    for (x, y, depth) in flowers:
+        r = rng.uniform(20, 30) * s
+        phi = rng.uniform(0, 2 * math.pi)
+        tone = 0.8 + 0.2 * depth
+        for p in range(5):
+            a = phi + 2 * math.pi * p / 5
+            cx, cy = x * px + 0.52 * r * math.cos(a), y * px + 0.52 * r * math.sin(a)
+            g = int(r) + 2
+            yy, xx = np.mgrid[-g:g + 1, -g:g + 1].astype(np.float32)
+            dx, dy = xx + (cx - int(cx)), yy + (cy - int(cy))
+            u = dx * math.cos(a) + dy * math.sin(a)
+            v = -dx * math.sin(a) + dy * math.cos(a)
+            e = np.hypot(u / (0.56 * r), v / (0.42 * r))
+            cov = np.clip((1.0 - e) * 0.45 * r + 0.5, 0, 1)
+            lit = 1.0 - 0.13 * (dy / r) - 0.08 * e                                 # sun from above
+            col = np.asarray((0.97, 0.97, 0.95), np.float32) * tone
+            rgb = np.clip(col[None, None, :] * lit[..., None], 0, 1)
+            _over(img, rgb, cov, int(cx) - g, int(cy) - g)
+        g = int(0.3 * r) + 2
+        yy, xx = np.mgrid[-g:g + 1, -g:g + 1]
+        cov = np.clip(0.2 * r - np.hypot(xx, yy) + 0.5, 0, 1)
+        _over(img, np.asarray((0.86, 0.80, 0.52), np.float32) * tone, cov, int(x * px) - g, int(y * px) - g)
+        for k in range(7):                                    # stamens
+            a = rng.uniform(0, 2 * math.pi)
+            sx, sy = x * px + 0.24 * r * math.cos(a), y * px + 0.24 * r * math.sin(a)
+            cov = np.clip(1.6 * s - np.hypot(*np.mgrid[-3:4, -3:4]) + 0.5, 0, 1)
+            _over(img, np.asarray((0.62, 0.52, 0.26), np.float32), cov, int(sx) - 3, int(sy) - 3)
+    return np.clip(np.rint(img * 255), 0, 255).astype(np.uint8)

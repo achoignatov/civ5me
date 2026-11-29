@@ -119,11 +119,12 @@ ALL_LANDMARKS = [
          envelope=dict(hex_in=68.0, hex_out=68.0 / 0.8660254, max_height=82.0, min_z=-3.0, max_verts=31900,
                        max_tris=48000),
          name_keys=[], aliases=[], animated=True, enabled=False),
-    # 2026-11-25: Minas Tirith (models/minas_tirith.py), Gondor's capital: fits its own hex (user's rule since Moria),
-    # in-game units written x4 (scale 0.25); static part = Mindolluin + the city's stone, skinned part = houses,
-    # Citadel, White Tree (still bone) + the King's banner (swings). Shipped from vendor/landmarks/MinasTirith.
+    # 2026-11-29: Minas Tirith v2 (models/minas_tirith.py), Gondor's capital: NO mountain, the seven circles as a tall
+    # stepped cone (Carn Dum's proportions: Citadel 87.5, pinnacle 141, banner 146), fits its own hex; in-game units
+    # written x4 (scale 0.25); static main = floors, walls, prow; extra statics walls/town/town2/citadel/tree (the
+    # White Tree has its own model + texture); skinned part = the King's banner. Shipped from vendor/landmarks/MinasTirith.
     dict(key='MINAS_TIRITH', title='Minas Tirith', module='minas_tirith', model='MEC_LM_MinasTirith', scale=0.25,
-         envelope=dict(hex_in=33.6, hex_out=33.6 / 0.8660254, max_height=62.0, min_z=-3.0, max_verts=31900,
+         envelope=dict(hex_in=33.6, hex_out=33.6 / 0.8660254, max_height=150.0, min_z=-3.0, max_verts=31900,
                        max_tris=48000),
          name_keys=[], aliases=[], animated=True, enabled=False),
     # 2026-11-25: Edoras (models/edoras.py), Rohan's capital: fits its own hex, in-game units written x4 (scale 0.25);

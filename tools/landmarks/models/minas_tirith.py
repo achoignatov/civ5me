@@ -1,260 +1,240 @@
-"""Minas Tirith, the Tower of Guard: the landmark of Gondor's capital (an IMPROVEMENT, docs/LANDMARKS.md).
+"""Minas Tirith v2, the Tower of Guard: the landmark of Gondor's capital (an IMPROVEMENT, docs/LANDMARKS.md).
 
-Built like Moria v4 (in-game units, improvement Scale 0.25 with the writer's x4; origin = tile centre, ground z = 0,
--Y = south = towards the game camera) and, by the user's rule since Moria, it FITS ITS OWN HEX (the build envelope
-refuses any vertex outside it). Started from the first-generation draft tools/capitals/models/gondor.py.
+2026-11-29, a complete redesign (the user: "remove any mountain-like assets ... make the city much taller ... similar in
+shape to Carn Dum ... impressive and detailed ... really accurate to the movies and Tolkien's work. The tree on the top
+is extremely important: extremely detailed and noticeable; branches, maybe leaves underneath"). v1 (the city cut into
+a snowy Mount Mindolluin) is in git history.
 
-Lore and film cues (The Return of the King, "Minas Tirith"; the 2003 film):
-  * seven circles, each walled and each higher than the last, cut into the knee of Mount Mindolluin, whose grey
-    cliffs and snowy heights stand behind and embrace the city; white stone, blue-grey slate roofs;
-  * the gates of the circles staggered left and right; the Great Gate in the first wall facing the plain;
-  * the great prow of rock that splits every circle but the first, thrust out like the keel of a ship, its top level
-    with the Citadel, its sheer point standing above the Great Gate, crowned with battlements;
-  * the Citadel: the White Tower of Ecthelion, "shining like a spike of pearl and silver", with its silver spire and
-    the banner of the King; the Court of the Fountain on the prow's root: green sward, the fountain, and the White
-    Tree, here in blossom as at the end of the Third Age (white flowers, silver-green leaves, pale bark).
+Tolkien (The Return of the King, V.1 "Minas Tirith") and the 2003 film:
+  * seven levels, each delved into the hill, each walled, each with a gate; the gates face different ways, so the
+    road climbs back and forth (here: the Great Gate faces the plain = the camera, the others alternate west / east);
+  * the first wall "of exceeding height and strength" (here the tallest, heavily battered at the foot);
+  * the great PROW of rock, "a pier of rock ... like the keel of a mighty ship", splits every circle but the first:
+    its top is level with the Citadel and runs out east to "its sheer point" above the Great Gate, crowned with
+    battlements, so a man in the Citadel could look down from it to the Gate 700 feet below;
+  * the Citadel on the seventh level: the White Tower of Ecthelion, fifty fathoms from its foot to its pinnacle,
+    "shining like a spike of pearl and silver, tall and fair and shapely, and its pinnacle glittered as if it were
+    wrought of crystals"; white banners on the battlements; the banner of the King on the tower: black, "and upon it
+    in white the White Tree, seven stars about it and a high crown above";
+  * the Court of the Fountain: "a sward of bright green, and there stood a fountain sweet ... and beside it ... the
+    White Tree drooping over the pool"; its guards in black with silver winged helms. Here the Tree as in the days of
+    the King: in flower, its leaves "long and shapely, dark above and silver beneath", its blossoms "white like the
+    sunlit snow";
+  * the film: white and cream stone, blue-grey slate roofs, houses stacked against the walls in many storeys, the
+    slender white tower with its tall slit windows, galleries, a balcony over the prow, a needle spire.
 
-Two parts (the vertex limit is 32k per part): the static part holds the mountain and the city's stone (terraces,
-walls, battlements, the prow); the skinned part holds everything built on it (houses, bastions, gates, the Citadel,
-the White Tree) on the still bone, and the banner, which swings on its pole (PIVOT_MATS, GAZE).
+There is NO mountain: the seven circles are full rings rising like a tall stepped cone (Carn Dum's proportions:
+the Citadel at 87.5, the tower's pinnacle at 141, the King's banner to 146), fitting the tile.
+
+Models (Carn Dum's proven layout: a static main part + extra statics with their own 2048 textures + a small skinned
+part): main = the terraces, the seven walls and the prow; 'walls' = battlements, towers, the gates, the frieze of
+houses built into the walls, white banners; 'town' / 'town2' = the houses of the six lower circles; 'citadel' = the
+Tower of Ecthelion and the Citadel's halls; 'tree' = the Court of the Fountain and THE WHITE TREE (its own model and
+texture: ~600 tapering branches in five orders and ~1,000 cut-out cards of hanging leaf sprays and blossom); the
+skinned part = the King's banner swinging on its pole (PIVOT_MATS).
 """
 import math
 import random
 
+from mathutils import Vector
+
 import blib
-from blib import material, hexcol as h, box, cyl, lathe, blob, dome, T
-from moria_v4 import smooth, fbm, ridged, tube, _spline as spline
+import sprites
+from blib import material, hexcol as h, box, cyl, lathe, dome, T
+from moria_v4 import fbm, tube as mtube, _spline as spline
+from minas_morgul import loft, panel, arch_pts, oriented
 
 BAKE = True
-BAKE_PX = 2048           # static part: mountain + stone of the city
-EYE_PX = 2048            # skinned part: houses, Citadel, the White Tree
+BAKE_PX = 2048
+EYE_PX = 512
 EYE_AO = 16
-TINY_PX = 48
+PART_AO = 24
 PIVOT_MATS = {'flag'}
 
-HEX = 33.6               # the hex, centre -> flat side (a little inside the game's ~34)
-FLOOR = -1.0
-CX, CY = 0.0, 4.0        # centre of the seven circles
-RADII = [29.0, 25.2, 21.5, 17.9, 14.4, 11.0, 7.8]
-ZT = [2.2 + 3.7 * k for k in range(7)]          # top of each circle's terrace (the Citadel at 24.4)
-WALL_H = 1.0             # parapet above the terrace
-WALL_T = 0.6             # wall thickness at the top
-PROW_R0, PROW_R1 = 7.0, 27.0                     # the prow, from the Citadel out to its point over the Great Gate
-GATES = [270.0, 237.0, 303.0, 236.0, 304.0, 241.0, 299.0]
-TOWER = (0.0, CY + 2.4)                          # the Tower of Ecthelion
-TREE = (0.9, CY - 10.2)                          # the White Tree, in the Court of the Fountain on the prow
-TOWER_TOP = ZT[6] + 23.2                         # top of the tower's drum; the spire rises above it
-FLAG_Z = TOWER_TOP + 8.3 + 1.2                   # the banner's middle
-EYE_C = (TOWER[0], TOWER[1], FLAG_Z)             # the banner swings about its pole
+HEX = 33.6
+R = [31.0, 26.4, 22.2, 18.4, 15.0, 11.9, 9.0]       # the seven walls (outer face at the top)
+STEP = 13.5
+ZT = [6.5 + STEP * k for k in range(7)]             # the floor of each level (the first hides the stock houses)
+ZC = ZT[6]                                          # the Citadel: 87.5
+PAR = 1.3                                           # parapet above the floor behind it
+WT = [1.8, 1.0, 0.9, 0.9, 0.8, 0.8, 0.8]            # wall thickness at the top (the wall-walk)
+BAT = [1.5, 0.35, 0.35, 0.3, 0.3, 0.3, 0.3]         # batter: how far the foot stands out
+FIRST_TOP = 11.2                                    # the first wall stands high over its level
+GATES = [270.0, 238.0, 302.0, 240.0, 300.0, 242.0, 322.0]   # degrees (270 = south = the plain = the camera)
+
+PR0, PR1 = R[6] - 0.8, 28.6                         # the prow: root (in the Citadel) .. its point (top)
+KEEL_R0 = 27.0                                      # the keel's foot on the first level
+FLARE = 0.03                                        # the prow widens downwards
+
+TOWER = (0.0, 2.6)
+TOWER_TOP = ZC + 53.5                               # the pinnacle (141)
+FLAG_Z = TOWER_TOP + 3.0
+EYE_C = (TOWER[0], TOWER[1], FLAG_Z)
+TREE = (0.0, -6.6)                                  # the White Tree, in the Court of the Fountain before the tower
+TS = 1.45                                           # its scale (the user: "extremely ... noticeable")
+LAWN_R = 4.3
+POOL = (2.7, -8.0)
 
 
-# ----------------------------------------------------------------------------------------------- shape helpers
-def hex_dist(x, y):
-    return HEX - max(abs(x * math.cos(math.radians(60 * k)) + y * math.sin(math.radians(60 * k))) for k in range(3))
+# --------------------------------------------------------------------------------------------- shape helpers
+def polar(r, a):
+    a = math.radians(a)
+    return r * math.cos(a), r * math.sin(a)
 
 
-def polar(r, a_deg):
-    a = math.radians(a_deg)
-    return CX + r * math.cos(a), CY + r * math.sin(a)
+def hex_d(x, y):
+    ax, ay = abs(x), abs(y)
+    return max(ax, 0.5 * ax + 0.8660254 * ay)
 
 
-def prow_half(r, top=True):
-    """Half width of the prow at distance r from the centre (top edge or foot)."""
-    t = min(1.0, max(0.0, (r - PROW_R0) / (PROW_R1 - PROW_R0)))
-    ht = 3.5 - 3.25 * t ** 0.85
-    return ht if top else ht + 0.5 + 1.2 * (1.0 - t) + 0.3
+def wall_top(k):
+    return FIRST_TOP if k == 0 else ZT[k] + PAR
 
 
-def in_prow(x, y, pad=0.0):
-    """True when (x, y) is under the prow (its foot), widened by pad."""
-    r = math.hypot(x - CX, y - CY)
-    if r < PROW_R0 - 0.5 or r > PROW_R1 + 0.6 + pad or y > CY:
+def wall_foot(k):
+    return -0.6 if k == 0 else ZT[k - 1] - 0.2
+
+
+def hw_top(r):
+    t = min(1.0, max(0.0, (r - PR0) / (PR1 - PR0)))
+    return 0.3 + 4.7 * (1.0 - t) ** 0.85
+
+
+def keel_z(r):
+    """Height of the prow's underside at distance r: the keel leans out from its foot to the point."""
+    if r <= KEEL_R0:
+        return -1e9
+    u = min(1.0, (r - KEEL_R0) / (PR1 - KEEL_R0))
+    return ZT[0] + (ZC - ZT[0]) * u ** (1 / 0.7)
+
+
+def floor_at(r):
+    if r < R[6]:
+        return ZC
+    for k in range(5, -1, -1):
+        if R[k + 1] <= r < R[k]:
+            return ZT[k]
+    return 0.0
+
+
+def in_prow(x, y, pad=0.0, z=ZC):
+    """(x, y) under the prow at height z (its sides flare downwards), widened by pad."""
+    r = math.hypot(x, y)
+    if y > 0 or r < PR0 - 0.3 or r > PR1 + pad or z < keel_z(r) - pad:
         return False
-    return abs(x - CX) < prow_half(r, top=False) + pad
+    return abs(x) < hw_top(r) + FLARE * max(0.0, ZC - z) + pad
 
 
-def mountain(x, y):
-    """Mount Mindolluin: grey cliffs rising right behind the Citadel, curving forward round the city's sides."""
-    v = (y - CY) + 0.0075 * x * x + 3.0 * fbm(x * 0.1, 0.5, 3, 86)             # the cliff foot wanders
-    crest = 13.0 + 37.0 * math.exp(-(x / 15.0) ** 2)                              # high behind, low shoulders
-    z = crest * smooth((v + 1.0) / 14.0)
-    z += 10.0 * math.exp(-((x - 3.0) / 8.0) ** 2 - ((y - 26.0) / 6.0) ** 2)        # the summit
-    z += 5.0 * math.exp(-((x + 13.0) / 6.0) ** 2 - ((y - 21.0) / 5.0) ** 2)
-    th = math.atan2(y - 26.0, x - 3.0)                                            # spurs falling from the summit
-    z += 4.0 * max(0.0, math.cos(7.0 * th + 2.0 * fbm(x * 0.05, y * 0.05, 2, 87))) ** 2 * smooth(z / 20.0)
-    m = smooth(z / 14.0)
-    wx, wy = x + 6.0 * fbm(x * 0.04, y * 0.04, 3, 81), y + 6.0 * fbm(y * 0.04, x * 0.04, 3, 82)
-    z += (11.0 * ridged(wx * 0.07, wy * 0.07, 5, 83) - 4.5) * m
-    z += (3.0 * ridged(wx * 0.22, wy * 0.22, 4, 84) - 1.2) * m
-    z += 1.0 * fbm(x * 0.7, y * 0.7, 3, 85) * m
-    if z > 2.0:                                  # rock strata
-        st = 2.3
-        t = z / st
-        z += ((math.floor(t) + smooth((t - math.floor(t)) * 1.7)) * st - z) * 0.3
-    z = FLOOR + (z - FLOOR) * smooth((hex_dist(x, y) - 0.6) / 8.5)
-    return z
+def near_gate(k, a, width):
+    """Is angle a (degrees) within `width` units of wall k's gate (along the wall)?"""
+    if k < 0 or k > 6:
+        return False
+    d = abs(((a - GATES[k]) + 180.0) % 360.0 - 180.0)
+    return math.radians(d) * R[k] < width
 
 
-def tier_of(r):
-    """Index of the circle whose terrace covers radius r (6 = the Citadel), or None outside the city."""
-    if r >= RADII[0]:
-        return None
-    k = 0
-    while k + 1 < 7 and r < RADII[k + 1]:
-        k += 1
-    return k
-
-
-def city_h(x, y):
-    k = tier_of(math.hypot(x - CX, y - CY))
-    return -1e9 if k is None else ZT[k]
-
-
-def buried(x, y, z, margin=0.4):
-    return mountain(x, y) > z + margin
-
-
-# ----------------------------------------------------------------------------------------------- materials
-def palette():
-    rock_z = [(FLOOR, h('5f6a4a')), (5.0, h('6f6e62')), (16.0, h('7d7b75')), (30.0, h('8b8984')),
-              (44.0, h('9c9b98')), (62.0, h('b4b3b0'))]
-    material('rock', h('7b7972'), h('5f5d57'), zramp=rock_z, slope_color=h('66645e'), slope_start=0.62)
-    blib.PALETTE['rock'].update(scale=0.1, strata=0.6, strata_amp=0.1, cracks=0.9, zjitter=0.05, cavity=0.45,
-                                moss=(h('55663a'), 10.0), snow=(36.0, 44.0, 0.38))
-    material('prowrock', h('c4c0b5'), h('97938a'), slope_color=h('aaa69b'), slope_start=0.6)
-    blib.PALETTE['prowrock'].update(scale=0.3, strata=0.7, strata_amp=0.22, cracks=0.8, cavity=0.7)
-    material('wallstone', h('efebe1'), h('dcd6c8'), spec=0.35, refl=12)
-    blib.PALETTE['wallstone'].update(scale=0.4, strata=2.6, strata_amp=0.05, cracks=1.6)
-    material('paving', h('d3ccbb'), h('bdb5a2'))
-    blib.PALETTE['paving'].update(scale=0.6, cracks=1.8)
-
-
-def house_palette():
-    material('housewall', h('f1ede3'), h('ddd6c6'))
-    blib.PALETTE['housewall'].update(scale=0.8, windows=dict(fx=1.0 / 0.62, w=(0.3, 0.7), fz=1.0 / 1.05,
-                                                             h=(0.38, 0.78), color=h('3a3530')))
-    material('slate', h('56606e'), h('68727f'), spec=0.45, refl=30)
-    blib.PALETTE['slate'].update(scale=0.9, strata=3.2, strata_amp=0.14)
-    material('lead', h('8b949c'), h('7a838c'), spec=0.6, refl=60)
-    material('wallstone', h('efebe1'), h('dcd6c8'), spec=0.35, refl=12)
-    blib.PALETTE['wallstone'].update(scale=0.4, strata=2.6, strata_amp=0.05, cracks=1.6)
-    material('towerstone', h('f7f5ef'), h('e8e4da'), spec=0.5, refl=40)        # the White Tower: the whitest
-    blib.PALETTE['towerstone'].update(scale=0.5, strata=2.2, strata_amp=0.035)
-    material('silver', h('f2f5f8'), spec=1.0, refl=220, ao=False)
-    blib.PALETTE['silver'].update(solid=True)
-    material('gatedark', h('1c1a18'))
-    blib.PALETTE['gatedark'].update(solid=True)
-    material('iron', h('2b2c31'), h('1e1f23'), spec=0.6, refl=50)
-    material('window', h('2c2926'))
-    blib.PALETTE['window'].update(solid=True)
-    material('lawn', h('5f8f3e'), h('4d7a33'))
-    blib.PALETTE['lawn'].update(scale=1.5)
-    material('water', h('9cc6dc'), spec=0.9, refl=170, ao=False)
-    blib.PALETTE['water'].update(solid=True)
-    material('treebark', h('ebe8df'), h('cfcabd'), spec=0.4, refl=20)
-    blib.PALETTE['treebark'].update(scale=2.5, cracks=4.0)
-    material('blossom', h('fdfdfb'), spec=0.7, refl=110, ao=False)
-    blib.PALETTE['blossom'].update(solid=True)
-    material('leafsilver', h('b9c9b4'), h('8fa58a'), spec=0.6, refl=60)
-    material('flag', h('121317'))
-    blib.PALETTE['flag'].update(solid=True)
-
-
-# ----------------------------------------------------------------------------------------------- geometry helpers
-def arc_runs(r, z_top, step=2.0, pad=0.3):
-    """Angle runs (a0, a1) of a wall at radius r that are neither buried in the mountain nor inside the prow."""
+def arc_runs(k, step=1.0, pad=-0.3):
+    """Angle runs (a0, a1) of wall k that are not inside the prow (the ends are buried in its rock)."""
+    r = R[k]
+    zm = (wall_foot(k) + wall_top(k)) / 2
+    ok = [not in_prow(*polar(r, a), pad=pad, z=zm) for a in [i * step for i in range(int(360 / step))]]
+    if all(ok):
+        return [(0.0, 360.0)]
     runs, cur = [], None
-    a = 0.0
-    while a <= 360.0:
-        x, y = polar(r, a)
-        ok = not buried(x, y, z_top, 0.2) and not in_prow(x, y, -pad) and hex_dist(x, y) > 0.5
-        if ok and cur is None:
+    n = len(ok)
+    start = ok.index(False)
+    for j in range(1, n + 1):
+        i = (start + j) % n
+        a = (start + j) * step
+        if ok[i] and cur is None:
             cur = a
-        if not ok and cur is not None:
+        if not ok[i] and cur is not None:
             runs.append((cur, a))
             cur = None
-        a += step
-    if cur is not None:
-        runs.append((cur, 360.0))
-    if len(runs) > 1 and runs[0][0] == 0.0 and runs[-1][1] == 360.0:       # join across 0 degrees
-        runs = [(runs[-1][0], runs[0][1] + 360.0)] + runs[1:-1]
-    return [(a0, a1) for a0, a1 in runs if a1 - a0 >= step]
+    return runs
 
 
-def wall_arc(b, mat, r, z0, z1, a0, a1, thick=WALL_T, step=2.0):
-    """A curved wall: smooth outer face (z0..z1), flat top, inner face; ends capped."""
-    n = max(1, int(round((a1 - a0) / step)))
+def arc_n(r, a0, a1, seg=1.1):
+    return max(2, int(math.radians(a1 - a0) * r / seg) + 1)
+
+
+# --------------------------------------------------------------------------------------------- materials
+def palette():
+    material('wallstone', h('ece7da'), h('d6cfbe'), spec=0.3, refl=12)
+    blib.PALETTE['wallstone'].update(scale=0.4, strata=2.6, strata_amp=0.05, cracks=1.4, cavity=0.55)
+    # the first wall: the same white stone, harder and a little greyer ("hard and smooth")
+    material('firstwall', h('dcd8ce'), h('c7c1b3'), spec=0.4, refl=20)
+    blib.PALETTE['firstwall'].update(scale=0.35, strata=3.2, strata_amp=0.04, cracks=0.8, cavity=0.5)
+    material('paving', h('d6cfbe'), h('c0b8a6'))
+    blib.PALETTE['paving'].update(scale=0.6, cracks=1.8, cavity=0.4)
+    # the prow: pale rock (v2 test render: vertical cracks read as wood grain -> horizontal strata and fissures only)
+    material('prowrock', h('d9d4c8'), h('b9b3a7'), slope_color=h('c8c2b5'), slope_start=0.6)
+    blib.PALETTE['prowrock'].update(scale=0.22, strata=1.4, strata_amp=0.16, cracks=1.6, cavity=0.95)
+
+
+def build_palette():
+    palette()
+    material('wallwin', h('ebe5d6'), h('d8d0be'), spec=0.3, refl=12)        # houses built into the walls
+    blib.PALETTE['wallwin'].update(scale=0.5, cracks=1.2, cavity=0.5,
+                                   windows=dict(fx=1.0 / 0.8, w=(0.36, 0.64), fz=1.0 / 1.6, h=(0.3, 0.74),
+                                                color=h('2f2b27')))
+    material('housewall', h('efe9dc'), h('dbd3c2'))
+    blib.PALETTE['housewall'].update(scale=0.8, cracks=0.8, cavity=0.5,
+                                     windows=dict(fx=1.0 / 0.62, w=(0.32, 0.68), fz=1.0 / 1.05, h=(0.36, 0.78),
+                                                  color=h('34302b')))
+    material('housewall2', h('e4dccb'), h('cfc6b2'))                         # older, warmer stone
+    blib.PALETTE['housewall2'].update(scale=0.8, cracks=1.0, cavity=0.5,
+                                      windows=dict(fx=1.0 / 0.7, w=(0.3, 0.62), fz=1.0 / 1.15, h=(0.36, 0.74),
+                                                   color=h('34302b')))
+    material('slate', h('4f5967'), h('626d7b'), spec=0.45, refl=30)
+    blib.PALETTE['slate'].update(scale=0.9, strata=3.2, strata_amp=0.14, cavity=0.6)
+    material('slate2', h('5d6470'), h('6f7681'), spec=0.4, refl=26)
+    blib.PALETTE['slate2'].update(scale=0.9, strata=3.2, strata_amp=0.12, cavity=0.6)
+    material('lead', h('8b949c'), h('7a838c'), spec=0.6, refl=60)
+    material('towerstone', h('f8f6f0'), h('ebe7dd'), spec=0.5, refl=40)     # the White Tower: the whitest
+    blib.PALETTE['towerstone'].update(scale=0.5, strata=2.2, strata_amp=0.03, cavity=0.45)
+    material('pearl', h('f3f6fa'), h('dfe6ef'), spec=1.0, refl=210)           # "a spike of pearl and silver"
+    material('silver', h('e9edf2'), spec=1.0, refl=200, ao=False)
+    blib.PALETTE['silver'].update(solid=True)
+    material('gatedark', h('3a332c'), h('2c2621'))       # deep shadow of an arch, oak doors
+    blib.PALETTE['gatedark'].update(scale=2.0, vcracks=(1.5, 0.3), cavity=0.6)
+    material('iron', h('2b2c31'), h('1e1f23'), spec=0.6, refl=50)
+    blib.PALETTE['iron'].update(scale=1.5, cavity=0.5)
+    material('window', h('2c2926'))
+    blib.PALETTE['window'].update(solid=True)
+    material('pennant', h('f5f3ec'), h('e6e2d6'))
+    blib.PALETTE['pennant'].update(scale=2.0)
+    material('pole', h('8d8f93'), spec=0.6, refl=60)
+    blib.PALETTE['pole'].update(solid=True)
+
+
+# --------------------------------------------------------------------------------------------- mesh helpers
+def quad(b, mat, p, out, smooth=False):
+    b.add([tuple(q) for q in p], [oriented(p, (0, 1, 2, 3), out)], mat, smooth=smooth)
+
+
+def strip_ring(b, mat, rows, a0, a1, out_fn, n=None, smooth=True):
+    """A surface of revolution between profile rows [(r, z), ...] over the angles a0..a1 (degrees), every face wound
+    along out_fn(row index, cos, sin) (a 3-vector)."""
+    r_max = max(r for r, _ in rows)
+    n = n or arc_n(r_max, a0, a1)
     v, f = [], []
+    m = len(rows)
     for i in range(n + 1):
         a = math.radians(a0 + (a1 - a0) * i / n)
         c, s = math.cos(a), math.sin(a)
-        ro, ri = r, r - thick
-        v += [(CX + ro * c, CY + ro * s, z0), (CX + ro * c, CY + ro * s, z1),
-              (CX + ri * c, CY + ri * s, z1), (CX + ri * c, CY + ri * s, z0)]
+        v += [(r * c, r * s, z) for r, z in rows]
     for i in range(n):
-        a_, c_ = 4 * i, 4 * (i + 1)
-        f.append((a_, c_, c_ + 1, a_ + 1))
-    b.add(v, f, mat, smooth=True)                      # outer face, smooth along the curve
-    vt, ft = [], []
-    for i in range(n + 1):
-        vt += [v[4 * i + 1], v[4 * i + 2]]
-    for i in range(n):
-        ft.append((2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1))
-    b.add(vt, ft, mat)                                 # top
-    vi, fi = [], []
-    for i in range(n + 1):
-        vi += [v[4 * i + 2], v[4 * i + 3]]
-    for i in range(n):
-        fi.append((2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1))
-    b.add(vi, fi, mat, smooth=True)                    # inner face
-    for i in (0, n):                                   # end caps
-        q = v[4 * i:4 * i + 4]
-        b.add(q, [(0, 1, 2, 3) if i == 0 else (3, 2, 1, 0)], mat)
-
-
-def merlons(b, mat, pts, size=(0.5, 0.42, 0.45)):
-    """Battlement teeth: [(x, y, z, facing degrees)]; boxes without bottom and back faces, one mesh."""
-    w, d, hh = size
-    v, f = [], []
-    for (x, y, z, ang) in pts:
-        k = len(v)
-        M = T(x, y, z, ang)
-        corners = [(-d / 2, -w / 2, 0), (d / 2, -w / 2, 0), (d / 2, w / 2, 0), (-d / 2, w / 2, 0),
-                   (-d / 2, -w / 2, hh), (d / 2, -w / 2, hh), (d / 2, w / 2, hh), (-d / 2, w / 2, hh)]
-        v += [tuple(M @ __import__('mathutils').Vector(c)) for c in corners]
-        f += [(k + 1, k + 2, k + 6, k + 5),        # front (outward = local +x)
-              (k + 0, k + 1, k + 5, k + 4), (k + 2, k + 3, k + 7, k + 6),   # sides
-              (k + 4, k + 5, k + 6, k + 7),        # top
-              (k + 3, k + 0, k + 4, k + 7)]        # back (seen across the Citadel)
-    b.add(v, f, mat)
-
-
-def merlon_ring(r, z, a0, a1, step=1.15):
-    n = max(1, int(math.radians(a1 - a0) * r / step))
-    out = []
-    for i in range(n):
-        a = a0 + (a1 - a0) * (i + 0.5) / n
-        x, y = polar(r, a)
-        out.append((x, y, z, a))
-    return out
-
-
-def roof(b, mat, x, y, z, L, W, hgt, ang, kind):
-    """Roof without a bottom face: 'hip' or 'gable' (ridge along local X)."""
-    o = 0.1
-    Lh, Wh = L / 2 + o, W / 2 + o
-    if kind == 'hip':
-        r = max(0.0, Lh - Wh) * 0.6 + 0.01
-        v = [(-Lh, -Wh, 0), (Lh, -Wh, 0), (Lh, Wh, 0), (-Lh, Wh, 0), (-r, 0, hgt), (r, 0, hgt)]
-        f = [(0, 1, 5, 4), (2, 3, 4, 5), (1, 2, 5), (3, 0, 4)]
-    else:
-        v = [(-Lh, -Wh, 0), (Lh, -Wh, 0), (Lh, 0, hgt), (-Lh, 0, hgt), (-Lh, Wh, 0), (Lh, Wh, 0)]
-        f = [(0, 1, 2, 3), (5, 4, 3, 2), (1, 5, 2), (4, 0, 3)]
-    b.add(v, f, mat, M=T(x, y, z, ang))
+        a = math.radians(a0 + (a1 - a0) * (i + 0.5) / n)
+        c, s = math.cos(a), math.sin(a)
+        for j in range(m - 1):
+            q = (i * m + j, (i + 1) * m + j, (i + 1) * m + j + 1, i * m + j + 1)
+            f.append(oriented(v, q, out_fn(j, c, s)))
+    b.add(v, f, mat, smooth=smooth)
 
 
 def walls_box(b, mat, x, y, z, L, W, hgt, ang):
-    """Four walls of a building (no floor, no ceiling: a roof sits on it)."""
+    """Four walls of a building (no floor; a roof or a cap sits on it)."""
     hx, hy = L / 2, W / 2
     v = [(-hx, -hy, 0), (hx, -hy, 0), (hx, hy, 0), (-hx, hy, 0), (-hx, -hy, hgt), (hx, -hy, hgt), (hx, hy, hgt),
          (-hx, hy, hgt)]
@@ -262,364 +242,774 @@ def walls_box(b, mat, x, y, z, L, W, hgt, ang):
     b.add(v, f, mat, M=T(x, y, z, ang))
 
 
-# ----------------------------------------------------------------------------------------------- static part
+def roof(b, mat, x, y, z, L, W, hgt, ang, kind, o=0.12):
+    """A roof without a bottom: 'hip', 'gable' (ridge along local X) or 'pyr'."""
+    Lh, Wh = L / 2 + o, W / 2 + o
+    if kind == 'hip':
+        r = max(0.0, Lh - Wh) * 0.7 + 0.01
+        v = [(-Lh, -Wh, 0), (Lh, -Wh, 0), (Lh, Wh, 0), (-Lh, Wh, 0), (-r, 0, hgt), (r, 0, hgt)]
+        f = [(0, 1, 5, 4), (2, 3, 4, 5), (1, 2, 5), (3, 0, 4)]
+    elif kind == 'pyr':
+        v = [(-Lh, -Wh, 0), (Lh, -Wh, 0), (Lh, Wh, 0), (-Lh, Wh, 0), (0, 0, hgt)]
+        f = [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)]
+    else:
+        v = [(-Lh, -Wh, 0), (Lh, -Wh, 0), (Lh, 0, hgt), (-Lh, 0, hgt), (-Lh, Wh, 0), (Lh, Wh, 0)]
+        f = [(0, 1, 2, 3), (5, 4, 3, 2), (1, 5, 2), (4, 0, 3)]
+    b.add(v, f, mat, M=T(x, y, z, ang))
+
+
+def flat_roof(b, mat, x, y, z, L, W, ang):
+    """A flat roof with a low parapet (the film has many)."""
+    box(b, mat, x, y, z, L + 0.08, W + 0.08, 0.28, rz=ang)
+
+
+def merlons(b, mat, pts, size=(0.55, 0.45, 0.6)):
+    """Battlement teeth [(x, y, z, facing degrees)]: boxes without a bottom, one mesh."""
+    w, d, hh = size
+    v, f = [], []
+    for (x, y, z, ang) in pts:
+        k = len(v)
+        M = T(x, y, z, ang)
+        corners = [(-d / 2, -w / 2, 0), (d / 2, -w / 2, 0), (d / 2, w / 2, 0), (-d / 2, w / 2, 0),
+                   (-d / 2, -w / 2, hh), (d / 2, -w / 2, hh), (d / 2, w / 2, hh), (-d / 2, w / 2, hh)]
+        v += [tuple(M @ Vector(c)) for c in corners]
+        f += [(k + 1, k + 2, k + 6, k + 5), (k + 0, k + 1, k + 5, k + 4), (k + 2, k + 3, k + 7, k + 6),
+              (k + 4, k + 5, k + 6, k + 7), (k + 3, k + 0, k + 4, k + 7)]
+    b.add(v, f, mat)
+
+
+def merlon_ring(r, z, a0, a1, step=1.15):
+    n = max(1, int(math.radians(a1 - a0) * r / step))
+    return [(*polar(r, a0 + (a1 - a0) * (i + 0.5) / n), z, a0 + (a1 - a0) * (i + 0.5) / n) for i in range(n)]
+
+
+def square_tower(b, mat, x, y, z0, z1, w, ang, cap='merlons', rng=None, roofmat='slate'):
+    """A square tower: a moulded top band, battlements or a slate pyramid; slit windows on the outer face."""
+    box(b, mat, x, y, z0, w, w, z1 - z0, rz=ang)
+    box(b, mat, x, y, z1 - 0.35, w + 0.24, w + 0.24, 0.42, rz=ang)      # (its top over the shaft's: coplanar baked black)
+    if cap == 'merlons':
+        pts = []
+        for c in range(4):
+            for s_ in (-0.32, 0.32):
+                ca = math.radians(ang + 90 * c)
+                tx, ty = -math.sin(ca), math.cos(ca)
+                px = x + (w * 0.5) * math.cos(ca) + s_ * w * tx
+                py = y + (w * 0.5) * math.sin(ca) + s_ * w * ty
+                pts.append((px - 0.15 * math.cos(ca), py - 0.15 * math.sin(ca), z1, ang + 90 * c))
+        merlons(b, mat, pts, size=(0.42, 0.3, 0.5))
+    else:
+        roof(b, roofmat, x, y, z1, w + 0.1, w + 0.1, w * (1.1 if rng is None else rng.uniform(0.9, 1.4)), ang, 'pyr')
+    ca = math.radians(ang)
+    for zz in [z for z in (z0 + 2.0, z0 + 4.4, z0 + 6.8) if z < z1 - 1.6]:
+        box(b, 'window', x + (w / 2 + 0.01) * math.cos(ca), y + (w / 2 + 0.01) * math.sin(ca), zz, 0.05, 0.22, 0.75,
+            rz=ang)
+
+
+def pennant(b, x, y, z, hgt=2.2, L=1.1, ang=0.0):
+    """A white banner on a pole ("white banners broke and fluttered from the battlements"): a long tapering pennon."""
+    cyl(b, 'pole', x, y, z, 0.05, hgt, n=5)
+    c, s = math.cos(math.radians(ang)), math.sin(math.radians(ang))
+    v, f = [], []
+    for i in range(6):
+        u = i / 5
+        xx, yy = x + c * (0.05 + L * u), y + s * (0.05 + L * u)
+        wav = 0.08 * math.sin(u * 6.0)
+        top = z + hgt - 0.05 - 0.12 * u
+        bot = z + hgt - 0.65 + 0.4 * u
+        for e in (-0.012, 0.012):                  # two sides a hair apart (coplanar back faces fight)
+            v += [(xx - s * (wav + e), yy + c * (wav + e), top), (xx - s * (wav + e), yy + c * (wav + e), bot)]
+    for i in range(5):
+        a = 4 * i
+        f += [(a, a + 1, a + 5, a + 4), (a + 2, a + 6, a + 7, a + 3)]
+    b.add(v, f, 'pennant')
+
+
+# --------------------------------------------------------------------------------------------- the static main part
 def build(b, eye=False):
-    """The mountain and the stone of the city: terraces, walls with battlements, the prow."""
-    b.tiny_px = 16
+    """The stone of the city: the floors of the seven levels, the seven walls (battered feet, string courses at
+    each level's line) and the prow."""
     b.ao_distance = 5.0
     palette()
-    blib.SKIRT_MAT[0] = 'rock'
-
-    # ===================================================================== Mount Mindolluin
-    X0, X1, Y0, Y1 = -HEX, HEX, -HEX / 0.866, HEX / 0.866
-    NX, NY = 124, 142                       # ~0.54 units: stock-mountain density
-    blib.terrain(b, mountain, X0, X1, Y0, Y1, NX, NY, lambda x, y, z, s: 'rock',
-                 keep=lambda x, y: hex_dist(x, y) > 0.35 and mountain(x, y) > FLOOR + 0.12
-                 and mountain(x, y) > city_h(x, y) - 0.4, smooth=True, skirt=FLOOR - 1.0)
-
-    # ===================================================================== the terraces (paved), circle by circle
+    blib.SKIRT_MAT[0] = 'wallstone'
+    # the floors
     for k in range(7):
-        r_out = RADII[k] - 0.3
-        r_in = RADII[k + 1] - WALL_T - 0.1 if k < 6 else 0.0
-        n_r = 2 if k < 6 else 5
-        step = 2.0
-        v, f = [], []
-        rows = {}
-        for i in range(int(360 / step)):
-            a0, a1 = i * step, (i + 1) * step
-            xm, ym = polar((r_out + r_in) / 2 + 0.5, (a0 + a1) / 2)
-            if buried(xm, ym, ZT[k], 0.6) or hex_dist(xm, ym) < 0.5:
-                continue
-            for j in range(n_r):
-                ra = r_in + (r_out - r_in) * j / n_r
-                rb = r_in + (r_out - r_in) * (j + 1) / n_r
-                ids = []
-                for (rr, aa) in ((ra, a0), (rb, a0), (rb, a1), (ra, a1)):
-                    key = (round(rr, 4), round(aa % 360, 4) if rr > 1e-6 else 0.0)
-                    if key not in rows:
-                        x, y = polar(rr, aa)
-                        rows[key] = len(v)
-                        v.append((x, y, ZT[k]))
-                    ids.append(rows[key])
-                if len(set(ids)) >= 3:
-                    f.append(tuple(dict.fromkeys(ids)))
-        b.add(v, f, 'paving')
-
-    # ===================================================================== the seven walls with their battlements
-    for k in range(7):          # (their battlements are in the skinned part: the vertex budget)
-        r = RADII[k]
-        z0 = FLOOR if k == 0 else ZT[k - 1] - 0.3
-        z1 = ZT[k] + WALL_H
-        for a0, a1 in arc_runs(r, z1):
-            wall_arc(b, 'wallstone', r, z0, z1, a0, a1)
-            # a moulded string course under the parapet
-            wall_arc(b, 'wallstone', r + 0.14, ZT[k] - 0.35, ZT[k] - 0.05, a0, a1, thick=0.16)
-
-    # ===================================================================== the prow
+        z = ZT[k]
+        r_out = R[k] - WT[k] + 0.05
+        r_in = R[k + 1] - 0.1 if k < 6 else 0.0
+        n = arc_n(r_out, 0, 360, 1.3)
+        rows = [(r_in, z), ((r_in + r_out) / 2, z), (r_out, z)] if k < 6 else [(0.0, z), (r_out * 0.5, z), (r_out, z)]
+        strip_ring(b, 'paving', rows, 0.0, 360.0, lambda j, c, s: (0, 0, 1), n=n, smooth=False)
+    # the walls
+    for k in range(7):
+        mat = 'firstwall' if k == 0 else 'wallstone'
+        zf, zt, zin = wall_foot(k), wall_top(k), ZT[k]
+        H = zt - zf
+        for a0, a1 in arc_runs(k):
+            rows = [(R[k] + BAT[k], zf), (R[k] + BAT[k] * 0.12, zf + 0.42 * H), (R[k], zt)]
+            strip_ring(b, mat, rows, a0, a1, lambda j, c, s: (c, s, 0.2))
+            strip_ring(b, mat, [(R[k], zt), (R[k] - WT[k], zt)], a0, a1, lambda j, c, s: (0, 0, 1), smooth=False)
+            strip_ring(b, mat, [(R[k] - WT[k], zt), (R[k] - WT[k], zin - 0.05)], a0, a1, lambda j, c, s: (-c, -s, 0))
+            # string courses: the level's line just under the parapet (and the first wall's mid-height)
+            for zc in ([zin - 0.5, 6.0] if k == 0 else [zin - 0.5]):
+                r0 = R[k] + 0.02
+                strip_ring(b, mat, [(r0, zc - 0.22), (r0 + 0.16, zc - 0.12), (r0 + 0.16, zc + 0.12), (r0, zc + 0.2)],
+                           a0, a1, lambda j, c, s: (c, s, (-1, 0, 1)[j]), smooth=False)
+            if a1 - a0 < 359.0:                    # the ends (buried in the prow)
+                for a, sgn in ((a0, -1), (a1, 1)):
+                    c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+                    sec = [(R[k] + BAT[k], zf), (R[k] + BAT[k] * 0.12, zf + 0.42 * H), (R[k], zt), (R[k] - WT[k], zt),
+                           (R[k] - WT[k], zf)]
+                    v = [(r * c, r * s, z) for r, z in sec]
+                    b.add(v, [oriented(v, tuple(range(5)), (-s * sgn, c * sgn, 0))], mat)
     build_prow(b)
 
 
 def build_prow(b):
-    st = 44
-    rows = []
-    for i in range(st + 1):
-        t = i / st
-        r = PROW_R0 + (PROW_R1 - PROW_R0) * t
-        rows.append((r, prow_half(r, True), prow_half(r, False)))
-    ztop = ZT[6] - 0.02
-    nz = 18
-    # the two rock sides: from the foot to the top edge, the rock bulging and fissured
-    for side in (-1, 1):
-        v, f = [], []
-        for i, (r, ht, hb) in enumerate(rows):
-            y = CY - r
-            for j in range(nz + 1):
-                u = j / nz
-                z = FLOOR + (ztop - FLOOR) * u
-                half = hb + (ht - hb) * u ** 0.7
-                bulge = (0.35 * math.sin(math.pi * u) + 0.9 * fbm(r * 0.45, z * 0.45, 4, 91 + side)
-                         + 0.35 * (fbm(r * 1.3, z * 0.25, 2, 93 + side))) * (half / 3.6 + 0.25)
-                st_ = z / 1.6                                  # ledges of the strata
-                bulge += 0.12 * smooth((st_ - math.floor(st_)) * 3.0) * (half / 3.6 + 0.2)
-                if i == len(rows) - 1:
-                    half, bulge = 0.0, 0.0                 # the point: both sides meet in one sharp edge
-                v.append((CX + side * (half + bulge), y, z))
-        for i in range(st):
-            for j in range(nz):
-                a = i * (nz + 1) + j
-                q = (a, a + nz + 1, a + nz + 2, a + 1)
-                f.append(q if side < 0 else q[::-1])
-        b.add(v, f, 'prowrock', smooth=True)
-    # the top: a paved terrace between battlements
-    v, f = [], []
-    for i, (r, ht, hb) in enumerate(rows):
-        hw = 0.0 if i == len(rows) - 1 else ht
-        v += [(CX - hw, CY - r, ztop), (CX + hw, CY - r, ztop)]
-    for i in range(st):
-        f.append((2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2)[::-1])
-    b.add(v, f, 'paving')
-    # parapets along both edges and round the point, with battlements
-    teeth = []
-    for side in (-1, 1):
-        v, f = [], []
-        for i, (r, ht, hb) in enumerate(rows[:-1]):
-            x, y = CX + side * ht, CY - r
-            xi = CX + side * max(0.0, ht - 0.45)
-            v += [(x, y, ztop - 0.6), (x, y, ztop + WALL_H), (xi, y, ztop + WALL_H), (xi, y, ztop)]
-            if i % 2 == 1 and r > PROW_R0 + 1.5:
-                teeth.append((x - side * 0.2, y, ztop + WALL_H, 0.0 if side > 0 else 180.0))
-        for i in range(len(rows) - 2):
-            a_, c_ = 4 * i, 4 * (i + 1)
-            for q in ((a_, c_, c_ + 1, a_ + 1), (a_ + 1, c_ + 1, c_ + 2, a_ + 2), (a_ + 2, c_ + 2, c_ + 3, a_ + 3)):
-                f.append(q[::-1] if side > 0 else q)
-        for i in (0, len(rows) - 2):                  # close both ends of the parapet
-            q = (4 * i, 4 * i + 1, 4 * i + 2, 4 * i + 3)
-            f.append(q if (i == 0) == (side < 0) else q[::-1])
-        b.add(v, f, 'wallstone')
-    merlons(b, 'wallstone', teeth)
-
-
-# ----------------------------------------------------------------------------------------------- skinned part
-def build_eye(b):
-    """Everything built on the stone: houses, bastions, gates, the Citadel, the White Tree, the banner."""
-    b.tiny_px = TINY_PX
-    house_palette()
-    rng = random.Random(3019)
-
-    # ===================================================================== the battlements of the seven walls
-    teeth = []
-    for k in range(7):
-        z1 = ZT[k] + WALL_H
-        for a0, a1 in arc_runs(RADII[k], z1):
-            teeth += merlon_ring(RADII[k] - 0.2, z1, a0 + 0.6, a1 - 0.6)
-    merlons(b, 'wallstone', teeth)
-
-    # ===================================================================== bastions along the walls
-    for k in range(7):
-        r = RADII[k]
-        z0 = FLOOR if k == 0 else ZT[k - 1] - 0.3
-        z1 = ZT[k] + WALL_H
-        n = max(2, int(r / 5.5))
-        for i in range(n * 3):
-            a = 180.0 + 360.0 * (i + 0.5 * (k % 2)) / (n * 3)
-            if any(abs(((a - g) + 180) % 360 - 180) < 9 for g in GATES[k:k + 1]):
-                continue
-            x, y = polar(r + 0.55, a)
-            if buried(x, y, z1 + 1.4, 0.0) or in_prow(x, y, 1.2) or hex_dist(x, y) < 1.8 or i % 3:
-                continue
-            top = z1 + 1.3
-            box(b, 'wallstone', x, y, z0, 1.7, 1.7, top - z0, rz=a)
-            if k % 2:
-                lathe(b, 'slate', [(1.25, 0), (0.0, 1.6)], 4, x, y, top, smooth=False, a0=a + 45, a1=a + 405)
-            else:
-                pts = []
-                for c in range(4):
-                    ca = math.radians(a + 45 + 90 * c)
-                    pts.append((x + 0.62 * math.cos(ca), y + 0.62 * math.sin(ca), top, a + 45 + 90 * c))
-                merlons(b, 'wallstone', pts, size=(0.45, 0.4, 0.42))
-
-    # ===================================================================== the gates, staggered from circle to circle
-    for k, ga in enumerate(GATES):
-        r = RADII[k]
-        z0 = FLOOR if k == 0 else ZT[k - 1] - 0.3
-        great = k == 0
-        gw, gh = (3.4, 4.2) if great else (1.5, 2.3)
-        x, y = polar(r + 0.03, ga)
-        box(b, 'iron' if great else 'gatedark', x, y, max(z0, (ZT[k - 1] if k else 0.0)), 0.12, gw, gh, rz=ga)
-        for s in (-1, 1):
-            ta = ga + s * math.degrees((gw / 2 + 1.0) / r)
-            tx, ty = polar(r + 0.6, ta)
-            top = ZT[k] + WALL_H + (2.6 if great else 1.6)
-            tw = 2.0 if great else 1.5
-            box(b, 'wallstone', tx, ty, z0, tw, tw, top - z0, rz=ta)
-            pts = []
-            for c in range(4):
-                ca = math.radians(ta + 45 + 90 * c)
-                pts.append((tx + tw * 0.36 * math.cos(ca), ty + tw * 0.36 * math.sin(ca), top, ta + 45 + 90 * c))
-            merlons(b, 'wallstone', pts, size=(0.45, 0.4, 0.45))
-        if great:      # the arch over the Great Gate and its studded leaves
-            bx, by = polar(r + 0.09, ga)
-            box(b, 'wallstone', bx, by, gh, 0.2, gw + 0.6, 0.5, rz=ga)
-            for s in (-0.8, 0.0, 0.8):
-                box(b, 'silver', *polar(r + 0.1, ga + math.degrees(s / r)), 0.4, 0.06, 0.12, 3.2, rz=ga)
-
-    # ===================================================================== the houses of the six lower circles
-    for k in range(6):
-        z = ZT[k]
-        r_back = RADII[k + 1] + 0.05                 # the next wall: houses lean against it
-        r_front = RADII[k] - WALL_T - 0.45            # the wall walk behind the parapet
-        for row in (0, 1):
-            depth = 1.35 if row == 0 else 0.95
-            rr = r_back + depth / 2 + 0.05 if row == 0 else r_front - depth / 2
-            if row == 1 and r_front - r_back < 3.0:
-                continue
-            a = 0.0
-            while a < 360.0:
-                wdt = rng.uniform(1.05, 1.75) if row == 0 else rng.uniform(0.9, 1.4)
-                da = math.degrees((wdt + rng.uniform(0.08, 0.3)) / rr)
-                am = a + da / 2
-                a += da
-                x, y = polar(rr, am)
-                if buried(x, y, z + 1.0, 0.0) or in_prow(x, y, 0.5) or hex_dist(x, y) < 1.0:
-                    continue
-                if any(abs(((am - g) + 180) % 360 - 180) < math.degrees(1.6 / rr) for g in GATES[k:k + 2]):
-                    continue                          # streets to the gates
-                if rng.random() < (0.1 if row == 0 else 0.45):
-                    continue                          # alleys and little squares
-                ang = am + 90.0
-                if row == 0:
-                    hgt = rng.uniform(1.6, 3.2) if rng.random() < 0.8 else rng.uniform(3.3, ZT[k + 1] - z + 1.5)
+    """The prow: a keel of pale rock thrust out from the Citadel to its sheer point over the Great Gate, its top level
+    with the Citadel and paved, its sides fissured and stratified, widening downwards to their feet on the levels."""
+    nz = 16
+    secs = []
+    rs = [PR0 + (PR1 - PR0) * (i / 58) ** 0.9 for i in range(59)]
+    for i, r in enumerate(rs):
+        zb = max(min(floor_at(r - 0.7), floor_at(r + 0.7)) - 0.8, keel_z(r))
+        zb = min(zb, ZC - 0.35)
+        left, right = [], []
+        for j in range(nz):
+            u = j / (nz - 1)
+            z = zb + (ZC - zb) * u ** 0.85
+            hw = hw_top(r) + FLARE * (ZC - z)
+            depth = ZC - z
+            amp = min(1.0, max(0.0, (depth - 1.4) / 5.0)) * (0.5 + 0.45 * min(1.0, hw / 3.0))
+            for side, lst in ((-1, left), (1, right)):
+                bul = amp * (1.1 * fbm(r * 0.3 + 7 * side, z * 0.3, 4, 51 + side)
+                             + 0.35 * fbm(r * 0.9, z * 0.9, 2, 61 + side))
+                st = z / 1.9
+                bul += amp * 0.16 * (st - math.floor(st))                    # ledges of the strata
+                if i == len(rs) - 1:
+                    bul, hw_ = 0.0, 0.12
                 else:
-                    hgt = rng.uniform(1.1, 1.8)
-                tall = row == 0 and rng.random() < 0.07
-                if tall:                             # a slender house-tower
-                    tw = min(wdt, 1.1)
-                    walls_box(b, 'housewall', x, y, z, tw, tw, hgt + 2.2, ang)
-                    lathe(b, 'slate', [(tw * 0.78, 0), (0.0, 1.5)], 4, x, y, z + hgt + 2.2, smooth=False,
-                          a0=ang + 45, a1=ang + 405)
-                    continue
-                walls_box(b, 'housewall', x, y, z, wdt, depth, hgt, ang)
-                rmat = 'slate' if rng.random() < 0.85 else 'lead'
-                roof(b, rmat, x, y, z + hgt, wdt, depth, rng.uniform(0.45, 0.75), ang,
-                     'hip' if rng.random() < 0.55 else 'gable')
-        # a hall with a dome on some circles (the Houses of Healing on the sixth)
-        for am in ((228.0, 312.0) if k in (2, 4, 5) else ()):
-            rr = (RADII[k] + RADII[k + 1]) / 2
-            x, y = polar(rr, am)
-            if buried(x, y, z + 2, 0.0) or in_prow(x, y, 1.0):
+                    hw_ = hw
+                lst.append((side * max(0.1, hw_ + bul), -r, z))
+        secs.append([Vector(p) for p in left] + [Vector(p) for p in reversed(right)])
+    loft(b, 'prowrock', secs, cap0=True, cap1=True, smooth=True)
+    # the paved top
+    v, f = [], []
+    for r in rs:
+        hw = hw_top(r) - 0.05
+        v += [(-hw, -r, ZC + 0.02), (hw, -r, ZC + 0.02)]
+    for i in range(len(rs) - 1):
+        f.append(oriented(v, (2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2), (0, 0, 1)))
+    b.add(v, f, 'paving')
+
+
+# --------------------------------------------------------------------------------------------- walls (extra static)
+def build_walls(b):
+    """Battlements on all seven walls and along the prow, towers on the walls, the seven gates (the Great Gate with
+    its towers and iron doors), the frieze of houses built into the upper walls, white banners."""
+    b.ao_distance = 4.0
+    build_palette()
+    rng = random.Random(7)
+    # battlements
+    for k in range(7):
+        z = wall_top(k)
+        size = (0.75, 0.6, 0.85) if k == 0 else (0.55, 0.45, 0.62)
+        for a0, a1 in arc_runs(k):
+            pad = 0.0 if a1 - a0 >= 359 else 0.8
+            merlons(b, 'firstwall' if k == 0 else 'wallstone',
+                    merlon_ring(R[k] - size[1] / 2, z, a0 + pad, a1 - pad, step=1.6 if k == 0 else 1.2), size=size)
+    # the prow's parapets and battlements, round its point
+    rs = [PR0 + 0.6 + i * 0.9 for i in range(int((PR1 - PR0 - 0.9) / 0.9))]
+    for side in (-1, 1):
+        pts, teeth = [], []
+        for i, r in enumerate(rs):
+            hw = hw_top(r)
+            pts.append((side * (hw - 0.18), -r))
+            if i % 1 == 0 and r > R[6] + 0.6:
+                teeth.append((side * (hw - 0.18), -r, ZC + 0.9, 0.0 if side > 0 else 180.0))
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            L = math.hypot(x1 - x0, y1 - y0)
+            box(b, 'wallstone', (x0 + x1) / 2, (y0 + y1) / 2, ZC - 0.1, 0.36, L + 0.05, 1.0,
+                rz=math.degrees(math.atan2(y1 - y0, x1 - x0)) - 90)
+        merlons(b, 'wallstone', teeth, size=(0.5, 0.36, 0.55))
+    box(b, 'wallstone', 0.0, -PR1 + 0.6, ZC - 0.1, 0.9, 1.2, 1.0)           # the point: a lookout
+    pennant(b, 0.0, -PR1 + 0.7, ZC + 0.9, hgt=2.6, L=1.4, ang=0.0)
+    # towers on the walls (none on the back where the camera never looks; none by the gates and the prow)
+    for k in range(6):
+        r = R[k]
+        z0, z1 = wall_foot(k), wall_top(k) + (3.2 if k == 0 else 2.2)
+        n = max(5, int(2 * math.pi * r / (11.0 if k == 0 else 13.0)))
+        for i in range(n):
+            a = 360.0 * (i + 0.5 * (k % 2)) / n
+            x, y = polar(r + (1.0 if k == 0 else 0.55), a)
+            if near_gate(k, a, 6.0) or in_prow(x, y, 1.5, z=z0) or hex_d(x, y) > HEX - 1.6:
                 continue
-            walls_box(b, 'housewall', x, y, z, 2.4, 2.0, 2.4, am + 90)
-            box(b, 'wallstone', x, y, z + 2.4, 2.5, 2.1, 0.25, rz=am + 90)
-            dome(b, 'lead', x, y, z + 2.65, 0.95, n=14, rings=5)
-            lathe(b, 'silver', [(0.12, 0), (0.0, 0.6)], 6, x, y, z + 3.55, smooth=False)
+            if 55.0 < a % 360.0 < 125.0 and k < 4:
+                continue
+            w = 2.6 if k == 0 else 1.8
+            square_tower(b, 'firstwall' if k == 0 else 'wallstone', x, y, z0, z1, w, a,
+                         cap='merlons' if (i + k) % 3 else 'roof', rng=rng)
+    gates(b, rng)
+    frieze(b, rng)
 
-    build_citadel(b, rng)
-    white_tree(b, rng, TREE[0], TREE[1], ZT[6])
-    banner(b)
+
+def gates(b, rng):
+    for k, ga in enumerate(GATES):
+        c, s = math.cos(math.radians(ga)), math.sin(math.radians(ga))
+        if k == 0:
+            great_gate(b, ga)
+            continue
+        r = R[k] + BAT[k] + 0.05
+        zf = wall_foot(k) + 0.2
+        panel(b, 'wallstone', (r * c, r * s, zf), (c, s), arch_pts(1.45, 4.0, k=0.5), depth=0.16)
+        panel(b, 'gatedark', (r * c, r * s, zf), (c, s), arch_pts(1.0, 3.2, k=0.5), depth=0.2)
+        for sg in (-1, 1):
+            ta = ga + sg * math.degrees(2.4 / R[k])
+            tx, ty = polar(R[k] + 0.7, ta)
+            top = wall_top(k) + 2.6
+            square_tower(b, 'wallstone', tx, ty, wall_foot(k), top, 1.9, ta, cap='merlons')
+            pennant(b, tx, ty, top + 0.5, hgt=2.0, L=1.0, ang=ga + 90 * sg)
 
 
-def build_citadel(b, rng):
-    zc = ZT[6]
+def great_gate(b, ga):
+    """The Great Gate in the first wall: a gatehouse between two great towers, a deep arch, iron doors bound with
+    bands of silver; white banners over it."""
+    gy = -R[0] - 1.2
+    box(b, 'firstwall', 0.0, gy, -0.6, 6.4, 3.4, 14.2)                           # the gatehouse block
+    box(b, 'firstwall', 0.0, gy, 13.6, 6.8, 3.8, 0.4)
+    merlons(b, 'firstwall', [(x, gy - 1.75, 14.0, 270.0) for x in (-2.7, -1.35, 0.0, 1.35, 2.7)],
+            size=(0.7, 0.5, 0.8))
+    panel(b, 'firstwall', (0.0, gy - 1.7, -0.6), (0, -1), arch_pts(2.6, 9.4, k=0.55), depth=0.12)
+    panel(b, 'gatedark', (0.0, gy - 1.7, -0.6), (0, -1), arch_pts(2.1, 8.4, k=0.55), depth=0.18)
+    for sx in (-1, 1):                                                         # the iron doors, a little ajar
+        v = [(sx * 0.08, gy - 1.92, -0.3), (sx * 2.0, gy - 1.98, -0.3), (sx * 2.0, gy - 1.98, 6.2),
+             (sx * 0.08, gy - 1.92, 7.6)]
+        b.add(v, [oriented(v, (0, 1, 2, 3), (0, -1, 0))], 'iron')
+        for zz in (1.0, 3.0, 5.0):
+            box(b, 'silver', sx * 1.04, gy - 2.0, zz, 1.8, 0.06, 0.16)
+    box(b, 'firstwall', 0.0, gy - 1.85, 10.2, 5.6, 0.3, 0.5)                    # carved band over the arch
+    for sx in (-1, 1):
+        square_tower(b, 'firstwall', sx * 4.6, gy + 0.3, -0.6, 18.0, 3.4, 270.0, cap='merlons')
+        pennant(b, sx * 4.6, gy + 0.3, 18.5, hgt=3.0, L=1.6, ang=180.0 if sx < 0 else 0.0)
+
+
+def frieze(b, rng):
+    """Houses built into the upper walls (the film): runs of flat facets with rows of windows just proud of the
+    wall's face, above the roofs of the level below."""
+    for k in range(1, 7):
+        z0, z1 = ZT[k] - 5.0, ZT[k] - 1.0
+        r = R[k] + 0.07
+        for a0, a1 in arc_runs(k):
+            pad = 0.0 if a1 - a0 >= 359 else 2.0
+            seg = math.degrees(1.6 / r)
+            a = a0 + pad
+            while a + seg < a1 - pad:
+                run = rng.randint(2, 6)
+                on = rng.random() < 0.55
+                for _ in range(run):
+                    if a + seg >= a1 - pad:
+                        break
+                    am = a + seg / 2
+                    if on and not near_gate(k, am, 3.5) and not (60.0 < am % 360.0 < 120.0):
+                        p0, p1 = polar(r, a), polar(r, a + seg)
+                        top = z1 - (0.0 if (int(am) // 7) % 2 else 1.1)
+                        v = [(p0[0], p0[1], z0), (p1[0], p1[1], z0), (p1[0], p1[1], top), (p0[0], p0[1], top)]
+                        c, s = math.cos(math.radians(am)), math.sin(math.radians(am))
+                        b.add(v, [oriented(v, (0, 1, 2, 3), (c, s, 0))], 'wallwin')
+                    a += seg
+
+
+# --------------------------------------------------------------------------------------------- the houses
+def build_town(b):
+    build_palette()
+    rng = random.Random(3019)
+    for k in (0, 1, 2):
+        houses(b, rng, k)
+
+
+def build_town2(b):
+    build_palette()
+    rng = random.Random(3020)
+    for k in (3, 4, 5):
+        houses(b, rng, k)
+
+
+def houses(b, rng, k):
+    """The houses of level k as in the film: tall houses of many storeys stacked against the next wall, a storey set
+    back on many of them, slender house-towers; on the wider levels a second row built ON the wall's line, its fronts
+    rising straight over the parapet; lanes between, streets to the gates."""
+    z = ZT[k]
+    rb = R[k + 1] + BAT[k + 1] * 0.6
+    rf = R[k] - WT[k] + 0.25                      # the front row stands on the wall-walk, against the parapet
+    avail = R[k] - WT[k] - 0.4 - rb
+    top_lim = ZT[k + 1] - z - 0.8
+    n = 0
+
+    def house(x, y, ang, wdt, d, hgt, z0, setback_r=None, am=0.0):
+        wall = 'housewall' if rng.random() < 0.7 else 'housewall2'
+        rmat = 'slate' if rng.random() < 0.7 else 'slate2'
+        walls_box(b, wall, x, y, z0, wdt, d, hgt, ang)
+        kind = rng.random()
+        if kind < 0.16:
+            flat_roof(b, 'wallstone', x, y, z0 + hgt, wdt, d, ang)
+        else:
+            roof(b, rmat, x, y, z0 + hgt, wdt, d, rng.uniform(0.5, 0.85), ang, 'hip' if kind < 0.62 else 'gable')
+        if setback_r is not None and rng.random() < 0.45 and hgt + 2.4 < top_lim:     # a storey set back
+            d2 = d * 0.55
+            x2, y2 = polar(setback_r + d2 / 2, am)
+            w2 = wdt * rng.uniform(0.6, 0.95)
+            h2 = rng.uniform(1.4, 2.4)
+            walls_box(b, wall, x2, y2, z0 + hgt, w2, d2, h2, ang)
+            roof(b, rmat, x2, y2, z0 + hgt + h2, w2, d2, rng.uniform(0.4, 0.7), ang, 'hip')
+
+    # the back row, against the next wall
+    a = rng.uniform(0, 3)
+    while a < 360.0:
+        d = min(avail - 0.5, rng.uniform(1.2, 1.7)) if avail > 2.0 else avail - 0.2
+        rr = rb + d / 2
+        wdt = rng.uniform(0.95, 1.75)
+        da = math.degrees((wdt + rng.uniform(0.03, 0.14)) / rr)
+        am = a + da / 2
+        a += da
+        x, y = polar(rr, am)
+        if in_prow(x, y, 0.7, z=z) or near_gate(k + 1, am, 2.2) or near_gate(k, am, 2.6):
+            continue
+        if rng.random() < 0.04:                    # a little square or an alley
+            continue
+        ang = am + 90.0
+        u = rng.random()
+        if u >= 0.965 and k < 5:                     # a slender house-tower above the next wall
+            tw = min(wdt, 1.3, d)
+            walls_box(b, 'housewall', x, y, z, tw, tw, top_lim + 3.0, ang)
+            box(b, 'wallstone', x, y, z + top_lim + 3.0, tw + 0.2, tw + 0.2, 0.3, rz=ang)
+            roof(b, 'slate', x, y, z + top_lim + 3.3, tw, tw, 1.6, ang, 'pyr')
+            n += 1
+            continue
+        hgt = rng.uniform(3.6, 6.5) if u < 0.55 else (rng.uniform(6.5, 9.5) if u < 0.9 else top_lim - 0.6)
+        house(x, y, ang, wdt, d, min(hgt, top_lim), z, setback_r=rb, am=am)
+        n += 1
+    # the front row on the wall's line (the wider levels only)
+    if avail >= 2.1:
+        a = rng.uniform(0, 3)
+        while a < 360.0:
+            d = rng.uniform(0.75, 0.95)
+            rr = rf - d / 2
+            wdt = rng.uniform(1.0, 1.9)
+            da = math.degrees((wdt + rng.uniform(0.05, 0.2)) / rr)
+            am = a + da / 2
+            a += da
+            x, y = polar(rr, am)
+            if in_prow(x, y, 0.9, z=z) or near_gate(k, am, 3.2) or near_gate(k + 1, am, 2.0):
+                continue
+            if rng.random() < 0.42:                # gaps: the lane shows behind the parapet
+                continue
+            house(x, y, am + 90.0, wdt, d, rng.uniform(2.4, 3.8), z)
+            n += 1
+    # halls with domes (the Houses of Healing on the sixth level)
+    for am in ((205.0, 335.0) if k in (1, 3, 4) else ()):
+        rr = rb + min(avail, 2.2) / 2
+        x, y = polar(rr, am)
+        if in_prow(x, y, 1.0, z=z):
+            continue
+        walls_box(b, 'housewall', x, y, z, 2.6, min(avail, 2.2), 3.4, am + 90)
+        box(b, 'wallstone', x, y, z + 3.4, 2.75, min(avail, 2.2) + 0.15, 0.3, rz=am + 90)
+        dome(b, 'lead', x, y, z + 3.7, 0.9, n=14, rings=5)
+        cyl(b, 'silver', x, y, z + 4.55, 0.06, 0.5, n=5)
+    print('  level %d: %d houses (terrace %.1f deep)' % (k + 1, n, avail))
+
+
+# --------------------------------------------------------------------------------------------- the Citadel
+def build_citadel(b):
+    """The Tower of Ecthelion (white shaft in three stages with pilasters and tall slit windows, galleries, the
+    balcony over the prow, the crown of pinnacles and the needle spire of pearl and silver), the Tower Hall's porch,
+    Merethrond, the King's House with its dome, colonnades flanking the Court of the Fountain, the houses of the
+    Citadel along its wall."""
+    b.ao_distance = 4.0
+    build_palette()
+    rng = random.Random(1)
     tx, ty = TOWER
-    # --- the Tower of Ecthelion: a white shaft in stages, galleries, a crowning drum and the silver spire
-    prof = [(2.9, 0.0), (2.9, 1.6), (2.45, 2.0), (2.25, 2.4), (2.15, 8.0), (2.45, 8.3), (2.45, 8.75), (2.0, 9.05),
-            (1.92, 14.6), (2.2, 14.9), (2.2, 15.35), (1.8, 15.6), (1.72, 20.0), (2.3, 20.35), (2.3, 21.1),
-            (1.62, 21.3), (1.55, 23.2), (0.0, 23.2)]
-    lathe(b, 'towerstone', prof, 28, tx, ty, zc, smooth=True)
-    # gallery battlements on the three rings
-    for zz, rr in ((8.75, 2.32), (15.35, 2.07), (21.1, 2.17)):
-        merlons(b, 'towerstone', [(tx + rr * math.cos(math.radians(a)), ty + rr * math.sin(math.radians(a)),
-                                   zc + zz, a) for a in range(0, 360, 360 // 20)], size=(0.36, 0.26, 0.34))
-    # tall windows, every stage, all round
-    for (z0, z1, rr) in ((3.6, 6.6, 2.2), (10.2, 13.4, 1.96), (16.6, 19.0, 1.76)):
-        for k in range(8):
-            a = 22.5 + 45 * k
+    z = ZC
+    prof = [(3.95, 0.0), (3.95, 1.0), (3.6, 1.4), (3.6, 5.0), (3.9, 5.15), (3.9, 5.55), (3.08, 5.7),
+            (2.92, 17.0), (3.3, 17.2), (3.3, 17.75), (2.82, 17.9),
+            (2.66, 29.5), (3.12, 29.7), (3.12, 30.25), (2.56, 30.4),
+            (2.46, 38.4), (2.95, 38.7), (2.95, 39.4), (2.22, 39.5), (2.22, 42.5), (2.4, 42.6), (2.4, 42.9)]
+    lathe(b, 'towerstone', prof, 36, tx, ty, z, smooth=True)
+    lathe(b, 'pearl', [(2.38, 0.0), (1.7, 2.4), (0.95, 5.5), (0.42, 8.4), (0.12, 10.2), (0.0, 10.6)], 28, tx, ty,
+          z + 42.9, smooth=True)                                                  # the spire: pearl and silver
+    for zz, rr in ((5.55, 3.75), (17.75, 3.16), (30.25, 2.98), (39.4, 2.82)):    # galleries: battlements
+        merlons(b, 'towerstone', [(tx + rr * math.cos(math.radians(a)), ty + rr * math.sin(math.radians(a)), z + zz, a)
+                                  for a in range(0, 360, 15)], size=(0.34, 0.24, 0.42))
+    for k in range(8):                                                            # the crown of pinnacles
+        a = math.radians(22.5 + 45 * k)
+        px, py = tx + 2.62 * math.cos(a), ty + 2.62 * math.sin(a)
+        cyl(b, 'towerstone', px, py, z + 39.4, 0.24, 1.6, n=6)
+        lathe(b, 'pearl', [(0.26, 0.0), (0.0, 2.6)], 6, px, py, z + 41.0, smooth=False)
+    # pilasters and slit windows between them, every stage
+    for (z0, z1, r0, r1) in ((5.7, 17.0, 3.08, 2.92), (17.9, 29.5, 2.82, 2.66), (30.4, 38.4, 2.56, 2.46)):
+        for k in range(16):
+            a = 360.0 * k / 16
             ar = math.radians(a)
-            box(b, 'window', tx + (rr + 0.01) * math.cos(ar), ty + (rr + 0.01) * math.sin(ar), zc + z0,
-                0.06, 0.38, z1 - z0, rz=a)
-    # the spire: pearl and silver
-    lathe(b, 'silver', [(1.5, 0.0), (1.2, 1.4), (0.55, 5.0), (0.16, 7.6), (0.0, 8.3)], 20, tx, ty, TOWER_TOP,
-          smooth=True)
-    # --- the Hall of the Kings (the White Hall) behind the tower, and the Citadel's other buildings
-    hx, hy = tx, ty + 4.3
-    walls_box(b, 'housewall', hx, hy, zc, 6.4, 2.6, 3.4, 0.0)
-    roof(b, 'slate', hx, hy, zc + 3.4, 6.4, 2.6, 1.0, 0.0, 'gable')
-    for i in range(7):
-        cyl(b, 'towerstone', hx - 3.0 + i, hy - 1.55, zc, 0.17, 3.4, n=8, smooth=True)
-    for s in (-1, 1):
-        x, y = tx + s * 4.6, ty + 0.5
-        walls_box(b, 'housewall', x, y, zc, 2.2, 3.2, 2.8, 0.0)
-        roof(b, 'slate', x, y, zc + 2.8, 3.2, 2.2, 0.8, 90.0, 'hip')
-    x, y = tx + 5.2, ty - 3.2
-    walls_box(b, 'housewall', x, y, zc, 2.0, 2.0, 2.2, 0.0)
-    dome(b, 'lead', x, y, zc + 2.2, 1.05, n=14, rings=5)
-    # --- the Court of the Fountain on the prow's root: sward, fountain, paths
-    cx_, cy_ = TREE
-    lathe(b, 'lawn', [(2.35, 0.0), (2.35, 0.08), (0.0, 0.08)], 28, cx_ - 0.4, cy_ + 0.3, zc, smooth=False)
-    fx, fy = cx_ - 1.9, cy_ + 2.4
-    lathe(b, 'towerstone', [(0.95, 0.0), (0.95, 0.42), (0.78, 0.42), (0.78, 0.2), (0.0, 0.2)], 18, fx, fy, zc,
+            rm = (r0 + r1) / 2
+            box(b, 'towerstone', tx + rm * math.cos(ar), ty + rm * math.sin(ar), z + z0, 0.26, 0.3, z1 - z0, rz=a)
+            if 45.0 < a < 135.0:
+                continue
+            a2 = math.radians(a + 11.25)
+            for (w0, w1) in ((z0 + 1.2, z0 + 1.2 + (z1 - z0) * 0.62),) if z1 - z0 > 9 else ((z0 + 1.0, z1 - 1.2),):
+                c = (tx + (rm + 0.02) * math.cos(a2), ty + (rm + 0.02) * math.sin(a2), z + w0)
+                panel(b, 'window', c, (math.cos(a2), math.sin(a2)), arch_pts(0.2, w1 - w0, k=0.6, n=4), depth=0.03)
+    for k in range(8):                                                            # the lantern's arches
+        a = math.radians(45 * k)
+        c = (tx + 2.23 * math.cos(a), ty + 2.23 * math.sin(a), z + 39.9)
+        panel(b, 'window', c, (math.cos(a), math.sin(a)), arch_pts(0.42, 2.2, k=0.55, n=5), depth=0.03)
+    # the balcony over the prow
+    by = ty - 2.66
+    zb = z + 24.0
+    lathe(b, 'towerstone', [(0.6, -1.4), (1.7, -0.25), (1.7, 0.0)], 14, tx, by - 0.9, zb, smooth=False, a0=180,
+          a1=360)
+    box(b, 'towerstone', tx, by - 0.2, zb - 0.25, 3.4, 1.4, 0.25)
+    merlons(b, 'towerstone', [(tx + 1.7 * math.cos(math.radians(a)), by - 0.9 + 1.7 * math.sin(math.radians(a)), zb,
+                               a) for a in range(195, 360, 22)], size=(0.3, 0.22, 0.5))
+    panel(b, 'window', (tx, ty - 2.67, zb), (0, -1), arch_pts(0.55, 2.4, k=0.55), depth=0.03)
+    # the door of the Tower Hall facing the Court, with its porch
+    panel(b, 'towerstone', (tx, ty - 3.6, z), (0, -1), arch_pts(1.25, 4.6, k=0.5), depth=0.2)
+    panel(b, 'gatedark', (tx, ty - 3.62, z), (0, -1), arch_pts(0.85, 3.7, k=0.5), depth=0.24)
+    for sx in (-1.6, -0.9, 0.9, 1.6):
+        cyl(b, 'towerstone', tx + sx, ty - 4.25, z, 0.17, 3.6, n=8, smooth=True)
+    box(b, 'towerstone', tx, ty - 4.1, z + 3.6, 4.0, 1.3, 0.45)
+    roof(b, 'slate', tx, ty - 4.1, z + 4.05, 3.8, 1.2, 0.7, 0.0, 'gable')
+    citadel_buildings(b, rng)
+
+
+def citadel_buildings(b, rng):
+    z = ZC
+    # Merethrond, the Great Hall of Feasts (west), buttressed
+    hx, hy = -5.6, 2.0
+    walls_box(b, 'housewall', hx, hy, z, 2.6, 6.0, 4.6, 0.0)
+    roof(b, 'slate', hx, hy, z + 4.6, 6.0, 2.6, 1.6, 90.0, 'gable')
+    for i in range(4):
+        box(b, 'wallstone', hx - 1.45, hy - 2.2 + i * 1.47, z, 0.45, 0.45, 3.8)
+    # the King's House (east), its dome
+    kx, ky = 5.5, 1.6
+    walls_box(b, 'housewall', kx, ky, z, 3.2, 3.6, 4.0, 0.0)
+    box(b, 'wallstone', kx, ky, z + 4.0, 3.4, 3.8, 0.35)
+    lathe(b, 'lead', [(1.35, 0.0), (1.35, 0.6), (0.0, 0.6)], 18, kx, ky, z + 4.35, smooth=False)
+    dome(b, 'lead', kx, ky, z + 4.95, 1.35, n=18, rings=6)
+    cyl(b, 'silver', kx, ky, z + 6.3, 0.07, 0.8, n=5)
+    # the Hall of the Kings behind the tower
+    walls_box(b, 'housewall', 0.0, 6.7, z, 6.6, 2.4, 5.2, 0.0)
+    roof(b, 'slate', 0.0, 6.7, z + 5.2, 6.6, 2.4, 1.4, 0.0, 'gable')
+    # colonnades flanking the Court of the Fountain
+    for sx in (-1, 1):
+        cx = sx * 5.6
+        for i in range(6):
+            cyl(b, 'towerstone', cx - sx * 0.55, -7.4 + i * 1.0, z, 0.14, 2.5, n=8, smooth=True)
+        walls_box(b, 'housewall', cx + sx * 0.45, -4.9, z, 0.9, 5.4, 2.5, 0.0)
+        box(b, 'wallstone', cx, -4.9, z + 2.5, 1.9, 5.8, 0.35)
+        roof(b, 'slate', cx, -4.9, z + 2.85, 5.8, 1.9, 0.55, 90.0, 'gable')
+    # the houses of the Citadel along its wall (north, east and west)
+    rr = R[6] - WT[6] - 0.9
+    for i in range(20):
+        a = 15.0 + 150.0 * i / 19
+        if 70.0 < a < 110.0:
+            continue
+        x, y = polar(rr, a)
+        if abs(x) < 7.2 and y < 4.5 and abs(x - (-5.6)) < 2 or math.hypot(x - 5.5, y - 1.6) < 2.8:
+            continue
+        hgt = rng.uniform(2.6, 4.4)
+        walls_box(b, 'housewall', x, y, z, 1.6, 1.4, hgt, a + 90)
+        roof(b, 'slate', x, y, z + hgt, 1.6, 1.4, 0.6, a + 90, 'hip')
+
+
+# --------------------------------------------------------------------------------------------- the White Tree
+_SPR = {}
+CROWN = {}
+
+
+def _spr(name, make):
+    if name not in _SPR:
+        _SPR[name] = make()
+    return _SPR[name]
+
+
+def tree_palette():
+    palette()
+    material('wtbark', h('e9e6dd'), h('c9c4b7'), spec=0.35, refl=20)        # pale, silvery bark
+    blib.PALETTE['wtbark'].update(scale=2.6, vcracks=(1.6, 0.4), cavity=0.85, cracks=1.2)
+    material('lawn', h('4f8a37'), h('437a2f'))                                # "a sward of bright green"
+    blib.PALETTE['lawn'].update(scale=1.2, cavity=0.3, speckle=[(5.0, 0.07, h('f2f2ea')), (2.6, 0.2, h('5d9a40'))])
+    material('water', h('8fb8cc'), h('7aa6bc'), spec=0.9, refl=170)
+    material('towerstone', h('f8f6f0'), h('ebe7dd'), spec=0.5, refl=40)
+    blib.PALETTE['towerstone'].update(scale=0.5, strata=2.2, strata_amp=0.03, cavity=0.45)
+    material('guard', h('18191c'), h('202126'), spec=0.3, refl=20)            # the Guards of the Citadel: black
+    material('silver', h('e9edf2'), spec=1.0, refl=200, ao=False)
+    blib.PALETTE['silver'].update(solid=True)
+    for name, make in (('wtSprayA', lambda: sprites.white_tree_spray(11, silver=0.2, light=-0.04)),
+                       ('wtSprayB', lambda: sprites.white_tree_spray(12, silver=0.36, light=0.1)),
+                       ('wtBloom', lambda: sprites.white_blossom(13))):
+        material(name, h('3c5a3e') if name != 'wtBloom' else h('e8e8e2'), ao=False, spec=0.3,
+                 refl=30 if name != 'wtBloom' else 40)
+        blib.PALETTE[name].update(sprite=_spr(name, make))
+
+
+def tree_normals(p, mat):
+    """Leaf cards lit as one crown (out from its middle, tilted up); blossoms more towards the sky."""
+    if not (mat.startswith('wtSpray') or mat == 'wtBloom') or not CROWN:
+        return None
+    (cx, cy, cz), (rx, ry, rz) = CROWN['c'], CROWN['r']
+    up = 0.9 if mat == 'wtBloom' else 0.45
+    n = Vector(((p[0] - cx) / rx, (p[1] - cy) / ry, (p[2] - cz) / rz + up))
+    return tuple(n.normalized()) if n.length > 1e-6 else (0.0, 0.0, 1.0)
+
+
+def card(b, mat, c, facing, w, hgt, up=(0.0, 0.0, 1.0), roll=0.0):
+    """A cut-out card (bake SPRITES) centred on c facing `facing` (single-sided: the game's camera never turns)."""
+    f = Vector(facing).normalized()
+    U = Vector(up)
+    ey = (U - f * f.dot(U)).normalized()
+    ex = ey.cross(f)
+    r = math.radians(roll)
+    ex, ey = ex * math.cos(r) + ey * math.sin(r), -ex * math.sin(r) + ey * math.cos(r)
+    ex, ey = ex * (w / 2), ey * (hgt / 2)
+    C = Vector(c)
+    v = [tuple(C - ex - ey), tuple(C + ex - ey), tuple(C + ex + ey), tuple(C - ex + ey)]
+    b.add(v, [(0, 1, 2, 3)], mat)
+    if not hasattr(b, 'sprite_uv'):
+        b.sprite_uv = {}
+    b.sprite_uv[len(b.faces) - 1] = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+
+
+CAM = Vector((0.0, -0.68, 0.73))                    # towards the game's camera
+
+
+def build_tree(b):
+    """The Court of the Fountain and the White Tree (its own model and texture, the landmark's heart)."""
+    b.ao_distance = 2.5
+    b.normal_fn = tree_normals
+    tree_palette()
+    rng = random.Random(1419)
+    court(b, rng)
+    white_tree(b, rng, TREE[0], TREE[1], ZC + 0.3)
+
+
+def court(b, rng):
+    """The sward in its kerb of white stone, the pool with its fountain, four Guards of the Citadel."""
+    x, y, z = TREE[0], TREE[1], ZC
+    lathe(b, 'towerstone', [(LAWN_R + 0.35, 0.0), (LAWN_R + 0.35, 0.34), (LAWN_R + 0.15, 0.4), (LAWN_R, 0.34),
+                            (LAWN_R, 0.28)], 48, x, y, z, smooth=False)
+    lathe(b, 'lawn', [(LAWN_R + 0.01, 0.0), (LAWN_R + 0.01, 0.28), (0.0, 0.3)], 48, x, y, z, smooth=False)
+    px, py = POOL
+    lathe(b, 'towerstone', [(1.25, 0.0), (1.25, 0.55), (1.12, 0.62), (1.0, 0.55), (1.0, 0.42)], 30, px, py, z + 0.28,
           smooth=False)
-    lathe(b, 'water', [(0.79, 0.0), (0.79, 0.34), (0.0, 0.34)], 18, fx, fy, zc, smooth=False)
-    lathe(b, 'towerstone', [(0.12, 0.0), (0.12, 0.9), (0.3, 1.0), (0.0, 1.1)], 8, fx, fy, zc + 0.3, smooth=False)
+    lathe(b, 'water', [(1.01, 0.0), (1.01, 0.46), (0.0, 0.46)], 30, px, py, z + 0.28, smooth=False)
+    lathe(b, 'towerstone', [(0.2, 0.0), (0.16, 0.8), (0.42, 0.95), (0.44, 1.05), (0.12, 1.08), (0.08, 1.45),
+                            (0.0, 1.5)], 12, px, py, z + 0.6, smooth=True)                 # the fountain
+    for a in (215.0, 325.0, 150.0, 30.0):                                                # the guards
+        gx, gy = x + (LAWN_R + 0.75) * math.cos(math.radians(a)), y + (LAWN_R + 0.75) * math.sin(math.radians(a))
+        guard(b, gx, gy, z, a + 180.0)
+
+
+def guard(b, x, y, z, face):
+    """A Guard of the Citadel: black surcoat (the White Tree on it is too small to see), silver helm with its sea-bird
+    wings, a spear."""
+    lathe(b, 'guard', [(0.2, 0.0), (0.22, 0.55), (0.17, 0.95), (0.2, 1.05), (0.1, 1.12), (0.0, 1.14)], 8, x, y, z,
+          smooth=True)
+    lathe(b, 'silver', [(0.0, 1.1), (0.11, 1.16), (0.12, 1.26), (0.08, 1.36), (0.0, 1.4)], 8, x, y, z, smooth=True)
+    for s_ in (-1, 1):                                                   # the helm's wings
+        a = math.radians(face + 90 * s_)
+        wx, wy = x + 0.1 * math.cos(a), y + 0.1 * math.sin(a)
+        v = [(wx, wy, z + 1.22), (wx + 0.16 * math.cos(a), wy + 0.16 * math.sin(a), z + 1.5),
+             (wx + 0.05 * math.cos(a), wy + 0.05 * math.sin(a), z + 1.32)]
+        b.add(v, [(0, 1, 2), (2, 1, 0)], 'silver')
+    a = math.radians(face + 60)
+    sx, sy = x + 0.26 * math.cos(a), y + 0.26 * math.sin(a)
+    cyl(b, 'guard', sx, sy, z, 0.03, 1.8, n=4)
+    lathe(b, 'silver', [(0.05, 0.0), (0.0, 0.22)], 4, sx, sy, z + 1.8, smooth=False)
 
 
 def white_tree(b, rng, x, y, z):
-    """The White Tree in blossom: a gnarled pale trunk, limbs spreading wide like an open hand, clouds of white
-    flowers and silver-green leaves."""
-    trunk = spline([(x, y, z - 0.3), (x + 0.12, y + 0.05, z + 1.0), (x - 0.1, y + 0.12, z + 2.0),
-                    (x + 0.06, y - 0.02, z + 2.9)], 12)
-    tube(b, 'treebark', trunk, [0.5 - 0.26 * i / (len(trunk) - 1) for i in range(len(trunk))], n=10)
-    for k in range(5):                                       # root flare
-        a = 2 * math.pi * k / 5 + 0.4
-        tube(b, 'treebark', [(x, y, z + 0.5), (x + 0.45 * math.cos(a), y + 0.45 * math.sin(a), z + 0.12),
-                             (x + 0.85 * math.cos(a), y + 0.85 * math.sin(a), z - 0.05)], [0.24, 0.15, 0.07], n=6)
-    tips = []
+    """The White Tree: a trunk of six strands twisted round a core (roots gripping the sward), forking into six
+    limbs that rise and then spread wide like an umbrella over the court, four more orders of branches tapering to
+    fine twigs (the outermost drooping over the pool); hanging sprays of long leaves, dark above and silver beneath,
+    UNDER the branches (so the pale branches show from above), white blossom at the twig tips."""
+    fork_h = 3.5 * TS
+    axis = spline([(x, y, z - 0.4), (x + 0.17, y - 0.09, z + 1.1 * TS), (x - 0.2, y + 0.14, z + 2.2 * TS),
+                   (x + 0.14, y - 0.06, z + fork_h)], 16)
+    n_ax = len(axis)
+    mtube(b, 'wtbark', axis, [(0.6 - 0.2 * i / (n_ax - 1)) * TS for i in range(n_ax)], n=12, tip=False)
+    strand_tops = []
+    for i in range(6):
+        th0 = 2 * math.pi * i / 6 + rng.uniform(-0.15, 0.15)
+        pts, rad = [], []
+        for j, p in enumerate(axis):
+            t = j / (n_ax - 1)
+            th = th0 + 1.5 * t                                             # the twist
+            ro = (0.46 * (1 - 0.3 * t) + 0.8 * max(0.0, 1 - t / 0.16) ** 2) * TS   # flaring into roots
+            pts.append((p[0] + math.cos(th) * ro, p[1] + math.sin(th) * ro, p[2] - 0.25 * max(0.0, 1 - t / 0.12)))
+            rad.append((0.27 * (1 - 0.25 * t) + 0.08 * max(0.0, 1 - t / 0.16)) * TS)
+        mtube(b, 'wtbark', pts, rad, n=8, tip=False)
+        strand_tops.append((Vector(pts[-1]), th0 + 1.5))
+    for k in range(7):                                                     # roots over the sward
+        a = 2 * math.pi * k / 7 + rng.uniform(-0.2, 0.2)
+        pts = []
+        for i in range(6):
+            t = i / 5
+            rr = (0.55 + 2.4 * t) * TS
+            pts.append((x + math.cos(a + 0.25 * t) * rr, y + math.sin(a + 0.25 * t) * rr,
+                        z + 0.05 + 0.45 * (1 - t) ** 2))
+        mtube(b, 'wtbark', spline(pts, 10), [(0.3 * (1 - 0.85 * i / 10) + 0.03) * TS for i in range(11)], n=6)
+    CROWN.update(c=(x, y - 0.5, z + fork_h + 2.6 * TS), r=(6.4 * TS, 5.2 * TS, 3.0 * TS))
+    tips, sprays, blooms = [], [], []
+    SIDES = (10, 7, 5, 4, 3)
+    NSEC = (12, 8, 6, 4, 3)
+    KIDS = (4, 3, 3, 0, 0)          # (a 5th order doubled the baked vertices past the cap)
 
-    def limb(p, yaw, pitch, length, rad, depth):
-        yr, pr = math.radians(yaw), math.radians(pitch)
-        d = (math.cos(pr) * math.cos(yr), math.cos(pr) * math.sin(yr), math.sin(pr))
-        mid = (p[0] + d[0] * length * 0.5 + rng.uniform(-0.1, 0.1), p[1] + d[1] * length * 0.5 + rng.uniform(-0.1, 0.1),
-               p[2] + d[2] * length * 0.5 + 0.12 * length)
-        end = (p[0] + d[0] * length, p[1] + d[1] * length, p[2] + d[2] * length)
-        tube(b, 'treebark', spline([p, mid, end], 4), [rad, rad * 0.85, rad * 0.75, rad * 0.62, rad * 0.55][:5],
-             n=7 if depth >= 2 else 5)
-        if depth == 0:
-            tips.append(end)
+    def branch(p0, d0, L, r0, depth):
+        d = Vector(d0).normalized()
+        ctrl = [Vector(p0)]
+        p = Vector(p0)
+        for i in range(4):
+            if depth <= 1:
+                bend = Vector((0, 0, -0.16 - 0.06 * i))                   # rise, then spread level
+            elif depth == 2:
+                bend = Vector((0, 0, -0.06))
+            else:
+                bend = Vector((0, 0, -0.24))                               # the outer twigs droop
+            jit = Vector((rng.gauss(0, 0.16), rng.gauss(0, 0.16), rng.gauss(0, 0.08)))
+            d = (d + bend + jit).normalized()
+            if depth <= 1 and p.y > TOWER[1] - 5.0:
+                d = (d + Vector((0, -0.6, 0))).normalized()                # keep off the tower
+            p = p + d * (L / 4)
+            ctrl.append(p.copy())
+        path = [Vector(q) for q in spline([tuple(c) for c in ctrl], NSEC[depth] * 2)]
+        step = max(1, len(path) // NSEC[depth])
+        path = path[::step] + ([path[-1]] if (len(path) - 1) % step else [])
+        nn = len(path)
+        radii = [max(0.03, r0 * (1.0 - 0.45 * i / (nn - 1))) for i in range(nn)]
+        mtube(b, 'wtbark', [tuple(q) for q in path], radii, n=SIDES[depth], tip=depth >= 3)
+        if depth >= 2:
+            for t in ((0.55, 0.95) if depth == 2 else (0.45, 0.92)):
+                sprays.append((path[int(t * (nn - 1))], depth))
+        if depth >= 3:
+            blooms.append((path[-1], depth))
+        if KIDS[depth] == 0:
+            tips.append(path[-1])
             return
-        nk = 3 if depth == 2 else 2 + (rng.random() < 0.5)
-        for j in range(nk):
-            limb(end, yaw + rng.uniform(-55, 55), max(-5.0, pitch - rng.uniform(8, 22)) + (12 if depth == 1 else 0),
-                 length * rng.uniform(0.62, 0.78), rad * 0.62, depth - 1)
-        tips.append(end)
+        nk = KIDS[depth] + (1 if depth == 3 and rng.random() < 0.3 else 0)
+        for c in range(nk):
+            t = 0.3 + 0.7 * (c + 1) / nk + rng.uniform(-0.08, 0.05)
+            i = min(nn - 1, max(1, int(t * (nn - 1))))
+            q = path[i]
+            tang = (path[min(nn - 1, i + 1)] - path[i - 1]).normalized()
+            side = -1 if c % 2 else 1
+            yaw = math.radians(side * rng.uniform(28, 58))
+            ca, sa = math.cos(yaw), math.sin(yaw)
+            nd = Vector((tang.x * ca - tang.y * sa, tang.x * sa + tang.y * ca, tang.z))
+            nd.z += (0.18 if depth == 0 else 0.05) + rng.uniform(-0.12, 0.1)
+            Ls = L * rng.uniform(0.56, 0.68)
+            branch(q, nd, Ls, radii[i] * 0.72, depth + 1)
+    # the six limbs from the strands' tops: spreading wide, east-west and towards the court (the tower is behind)
+    yaws = [-90.0, -35.0, 25.0, 155.0, 215.0, 90.0]
+    for i, yd in enumerate(yaws):
+        top, _ = strand_tops[i]
+        yd += rng.uniform(-12, 12)
+        north = math.sin(math.radians(yd)) > 0.6
+        pitch = math.radians(rng.uniform(44, 56) if not north else 62)
+        d = Vector((math.cos(math.radians(yd)) * math.cos(pitch), math.sin(math.radians(yd)) * math.cos(pitch),
+                    math.sin(pitch)))
+        L = rng.uniform(3.6, 4.2) * TS * (0.6 if north else 1.0)
+        branch(top, d, L, 0.34 * TS, 0)
+    # foliage: hanging sprays UNDER the branches (a little behind them), blossom at the twig ends ON TOP
+    for p, depth in sprays:
+        n = 2 if depth == 2 else 1
+        for _ in range(n):
+            hgt = (rng.uniform(1.5, 2.2) if depth <= 3 else rng.uniform(1.2, 1.7)) * TS
+            c = p + Vector((rng.uniform(-0.3, 0.3), 0.3 + rng.uniform(0, 0.3), -0.46 * hgt))
+            rel = (p.z - z) / (fork_h + 5.0 * TS)
+            m = 'wtSprayA' if rel < 0.62 or rng.random() < 0.3 else 'wtSprayB'
+            yaw = math.radians(rng.uniform(-32, 32))
+            f = Vector((CAM.x * math.cos(yaw) - CAM.y * math.sin(yaw), CAM.x * math.sin(yaw) + CAM.y * math.cos(yaw),
+                        CAM.z * 0.5))
+            card(b, m, tuple(c), tuple(f), hgt * rng.uniform(0.85, 1.05), hgt, roll=rng.uniform(-8, 8))
+    for p, depth in blooms:
+        if rng.random() < 0.8:
+            s = rng.uniform(0.6, 0.95) * TS
+            c = p + Vector((0.0, -0.06, 0.1))
+            yaw = math.radians(rng.uniform(-30, 30))
+            f = Vector((CAM.x * math.cos(yaw) - CAM.y * math.sin(yaw), CAM.x * math.sin(yaw) + CAM.y * math.cos(yaw),
+                        CAM.z))
+            card(b, 'wtBloom', tuple(c), tuple(f), s, s, roll=rng.uniform(0, 360))
+    print('  White Tree: %d sprays, %d blossoms, %d twig ends' % (len(sprays), len(blooms), len(tips)))
 
-    top = trunk[-1]
-    for k in range(5):
-        limb(top, 72 * k + rng.uniform(-15, 15), rng.uniform(32, 48), 1.5, 0.22, 2)
-    # the crown: clusters of blossom at the twig ends and along the limbs, silver-green leaves under them
-    for i, p in enumerate(tips):
-        for j in range(5 if i % 2 == 0 else 3):
-            q = (p[0] + rng.uniform(-0.42, 0.42), p[1] + rng.uniform(-0.42, 0.42), p[2] + rng.uniform(-0.1, 0.4))
-            blob(b, 'blossom', q[0], q[1], q[2] - 0.12, rng.uniform(0.13, 0.24), n=6, rings=3, squash=0.85, jitter=0.3)
-        if i % 3 == 0:
-            blob(b, 'leafsilver', p[0], p[1], p[2] - 0.45, rng.uniform(0.3, 0.42), n=7, rings=4, squash=0.6,
-                 jitter=0.25)
 
-
-def banner(b):
-    """The banner of the King on a pole above the spire: black, swinging in the wind (the skinned part's pivot)."""
+# --------------------------------------------------------------------------------------------- skinned: the banner
+def build_eye(b):
+    """The King's banner on a pole above the pinnacle: black, with the White Tree, seven stars and the crown in white
+    (Tolkien, V.6). It swings with the wind (PIVOT_MATS)."""
+    build_palette()
+    material('flag', h('141519'))
+    blib.PALETTE['flag'].update(scale=2.0, glow=True, glow_color=h('f2f0ea'), uv_boost=8.0)
     tx, ty = TOWER
-    z0 = TOWER_TOP + 8.0
-    cyl(b, 'silver', tx, ty, z0, 0.07, 3.2, n=6)
-    # the cloth: a thin slab from the pole towards +X, with a slight wave
+    z0 = TOWER_TOP - 0.4
+    cyl(b, 'silver', tx, ty, z0, 0.08, FLAG_Z + 1.7 - z0, n=6)
+    lathe(b, 'silver', [(0.18, 0.0), (0.0, 0.4)], 6, tx, ty, FLAG_Z + 1.7, smooth=False)
+    L, H = 4.0, 2.6
     v, f = [], []
     nseg = 8
     for i in range(nseg + 1):
         u = i / nseg
-        xx = tx + 0.08 + 2.2 * u
-        yy = ty + 0.18 * math.sin(u * 5.0) * u
-        for (zz, dy) in ((FLAG_Z + 0.65, -0.03), (FLAG_Z - 0.65 + 0.15 * u, -0.03), (FLAG_Z - 0.65 + 0.15 * u, 0.03),
-                         (FLAG_Z + 0.65, 0.03)):
+        xx = tx + 0.1 + L * u
+        yy = ty + 0.22 * math.sin(u * 5.0) * u
+        for (zz, dy) in ((FLAG_Z + H / 2, -0.03), (FLAG_Z - H / 2 + 0.2 * u, -0.03), (FLAG_Z - H / 2 + 0.2 * u, 0.03),
+                         (FLAG_Z + H / 2, 0.03)):
             v.append((xx, yy + dy, zz))
     for i in range(nseg):
         a, c = 4 * i, 4 * (i + 1)
         f += [(a, c, c + 1, a + 1), (a + 3, a + 2, c + 2, c + 3)]
     f.append((4 * nseg, 4 * nseg + 3, 4 * nseg + 2, 4 * nseg + 1))
     b.add(v, [q[::-1] for q in f], 'flag')
+    b.glow = dict(lines=emblem_lines(tx + 0.1, FLAG_Z - H / 2, L, H),
+                  box=(tx + 0.1, tx + 0.1 + L, FLAG_Z - H / 2, FLAG_Z + H / 2), sigma=(0.03, 0.045))
+
+
+def emblem_lines(x0, z0, L, H):
+    """The arms of Elessar: the White Tree, seven stars about it, the high crown above (lines in the flag's plane)."""
+    def P(u, v):
+        return x0 + u * L, z0 + v * H
+    segs = [((0.5, 0.12), (0.5, 0.56), 0.05), ((0.5, 0.15), (0.43, 0.08), 0.03), ((0.5, 0.15), (0.57, 0.08), 0.03),
+            ((0.5, 0.36), (0.4, 0.5), 0.035), ((0.4, 0.5), (0.36, 0.6), 0.025), ((0.5, 0.36), (0.6, 0.5), 0.035),
+            ((0.6, 0.5), (0.64, 0.6), 0.025), ((0.5, 0.46), (0.44, 0.6), 0.03), ((0.5, 0.46), (0.56, 0.6), 0.03),
+            ((0.5, 0.56), (0.5, 0.64), 0.025), ((0.4, 0.5), (0.33, 0.52), 0.02), ((0.6, 0.5), (0.67, 0.52), 0.02),
+            # the crown: a band and three tall points
+            ((0.44, 0.72), (0.56, 0.72), 0.03), ((0.44, 0.72), (0.43, 0.83), 0.022), ((0.5, 0.72), (0.5, 0.88), 0.022),
+            ((0.56, 0.72), (0.57, 0.83), 0.022)]
+    out = [(*P(*a), *P(*c), w * H) for a, c, w in segs]
+    for i in range(7):                                                   # seven stars in an arch over the tree
+        ang = math.radians(162 - 144 * i / 6)
+        cu, cv = 0.5 + 0.3 * math.cos(ang) * 0.68, 0.48 + 0.34 * math.sin(ang)
+        for da in (0.0, 60.0, 120.0):
+            a = math.radians(da + 90)
+            du, dv = 0.026 * math.cos(a) * 0.68, 0.026 * math.sin(a)
+            out.append((*P(cu - du, cv - dv), *P(cu + du, cv + dv), 0.014 * H))
+    return out
 
 
 def rig():
-    return []          # no effects: the White Tree shines by its own white
+    return []                     # no effects: the tower shines white, the Tree by its blossom
 
 
 def _wind(t):
-    """The banner swings with the wind on its pole: about 25 degrees either way, a gust inside each 6 s loop."""
     return 18.0 * math.sin(2 * math.pi * t / 6.0) + 7.0 * math.sin(4 * math.pi * t / 6.0 + 1.0)
 
 
 GAZE = dict(fn=_wind, T=6.0, spans=60)
 
-PREVIEW = [((0, -100, 88), (0, 4, 18), 34),                                     # the game's view
-           ((12, -30, 42), (0.5, CY - 7.0, ZT[6] + 3.0), 36),                     # the Citadel and the prow
-           ((5, -15.5, 31.5), (TREE[0], TREE[1], ZT[6] + 2.8), 40),              # the White Tree
-           ((-58, -44, 46), (0, 6, 18), 32)]                                      # from the south-west
-PREVIEW_EYE = [((0, -40, 40), (0, CY, ZT[6]), 34)]
+EXTRA_STATICS = [('walls', build_walls, 2048), ('town', build_town, 2048), ('town2', build_town2, 2048),
+                 ('citadel', build_citadel, 2048), ('tree', build_tree, 2048)]
+
+PREVIEW = [((0, -230, 300), (0, 2, 62), 44),                                     # the game's view
+           ((0, -120, 140), (0, -4, 70), 36),
+           ((120, -150, 150), (0, 0, 60), 40),
+           ((0, -38, ZC + 30), (TREE[0], TREE[1], ZC + 4.5), 40),               # the White Tree
+           ((-10, -22, ZC + 12), (TREE[0], TREE[1] + 0.5, ZC + 5.0), 50),       # under the Tree
+           ((0, -70, 60), (0, -20, 20), 40),                                    # the Great Gate under the prow
+           ((-40, -55, 40), (-14, -22, 12), 40)]                                # a gate of the second wall
+PREVIEW_EYE = [((0, -14, FLAG_Z + 2), (2.0, TOWER[1], FLAG_Z), 40)]
