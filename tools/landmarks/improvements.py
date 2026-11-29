@@ -124,10 +124,10 @@ IMPROVEMENTS = [
     # Minas Tirith v2 (tools/landmarks/models/minas_tirith.py, 2026-11-29, a complete redesign; v1 with Mount
     # Mindolluin in git history): Gondor's capital, fitting its own hex, NO mountain: the seven walled circles rising as
     # a tall stepped cone (Carn Dum's proportions), the prow of rock level with the Citadel out to its point over the
-    # Great Gate, the staggered gates, houses stacked against the walls, the Tower of Ecthelion (pinnacle 141) and THE
-    # WHITE TREE in flower in the Court of the Fountain (its own model and texture: twisted trunk, ~600 branches,
-    # hanging sprays of leaves dark above and silver beneath, white blossom), the King's banner swinging (the only
-    # moving part). Static main + 5 extra statics (walls, town, town2, citadel, tree), each 2048 baked; skinned banner.
+    # Great Gate, the staggered gates, houses stacked against the walls, and (v3, the user's wish) NO tower:
+    # THE WHITE TREE, a giant in flower, crowns the city where the tower stood (its own model and texture: twisted
+    # trunk, ~300 branches, hanging sprays of leaves dark above and silver beneath, white blossom). Static main + 5
+    # extra statics (walls, town, town2, citadel, tree), each 2048 baked; a still skinned part (two benches).
     dict(key='MINAS_TIRITH', civ='CIVILIZATION_MEC_GONDOR', title='Minas Tirith', dir='MinasTirith',
          gr2='MEC_LM_MinasTirith.gr2',
          textures=['Generic_Grey_8.dds', 'MEC_LM_MinasTirith_DIFF.dds', 'MEC_LM_MinasTirith_SREF.dds'] +

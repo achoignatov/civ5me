@@ -31,7 +31,9 @@ part): main = the terraces, the seven walls and the prow; 'walls' = battlements,
 houses built into the walls, white banners; 'town' / 'town2' = the houses of the six lower circles; 'citadel' = the
 Tower of Ecthelion and the Citadel's halls; 'tree' = the Court of the Fountain and THE WHITE TREE (its own model and
 texture: ~600 tapering branches in five orders and ~1,000 cut-out cards of hanging leaf sprays and blossom); the
-skinned part = the King's banner swinging on its pole (PIVOT_MATS).
+skinned part = the King's banner swinging on its pole.
+v3 (2026-11-29, the user): the Tower of Ecthelion and its banner removed; the White Tree, made a giant, crowns the
+city in their place (the 'citadel' part keeps only the halls; the skinned part is two benches, nothing moves).
 """
 import math
 import random
@@ -49,7 +51,6 @@ BAKE_PX = 2048
 EYE_PX = 512
 EYE_AO = 16
 PART_AO = 24
-PIVOT_MATS = {'flag'}
 
 HEX = 33.6
 R = [31.0, 26.4, 22.2, 18.4, 15.0, 11.9, 9.0]       # the seven walls (outer face at the top)
@@ -66,14 +67,15 @@ PR0, PR1 = R[6] - 0.8, 28.6                         # the prow: root (in the Cit
 KEEL_R0 = 27.0                                      # the keel's foot on the first level
 FLARE = 0.03                                        # the prow widens downwards
 
-TOWER = (0.0, 2.6)
-TOWER_TOP = ZC + 53.5                               # the pinnacle (141)
-FLAG_Z = TOWER_TOP + 3.0
-EYE_C = (TOWER[0], TOWER[1], FLAG_Z)
-TREE = (0.0, -6.6)                                  # the White Tree, in the Court of the Fountain before the tower
-TS = 1.45                                           # its scale (the user: "extremely ... noticeable")
-LAWN_R = 4.3
-POOL = (2.7, -8.0)
+# v3 (2026-11-29, the user: "remove the top tower ... make the tree much taller ... it must dominate the top of the
+# city instead of the tower"): no Tower of Ecthelion, no banner; the White Tree stands where the tower stood, a giant
+TREE = (0.0, 1.0)                                   # the White Tree, at the heart of the Citadel
+TS = 3.0                                            # its lengths (branches, leaf sprays, blossom)
+TW = 2.5                                            # its girth (trunk, strands, roots)
+FORK_H = 17.0                                       # the trunk's height to the fork
+LAWN_R = 4.6
+POOL = (3.6, -4.2)                                  # the pool, under the crown on the court
+EYE_C = (TREE[0], TREE[1] - 7.0, ZC)
 
 
 # --------------------------------------------------------------------------------------------- shape helpers
@@ -619,85 +621,33 @@ def houses(b, rng, k):
 
 # --------------------------------------------------------------------------------------------- the Citadel
 def build_citadel(b):
-    """The Tower of Ecthelion (white shaft in three stages with pilasters and tall slit windows, galleries, the
-    balcony over the prow, the crown of pinnacles and the needle spire of pearl and silver), the Tower Hall's porch,
-    Merethrond, the King's House with its dome, colonnades flanking the Court of the Fountain, the houses of the
-    Citadel along its wall."""
+    """The Citadel's halls round the Court of the Fountain (v3: the Tower of Ecthelion removed at the user's wish,
+    the White Tree stands in its place): Merethrond, the King's House with its dome, the Hall of the Kings, colonnades
+    flanking the approach from the prow, the houses along the Citadel's wall."""
     b.ao_distance = 4.0
     build_palette()
-    rng = random.Random(1)
-    tx, ty = TOWER
-    z = ZC
-    prof = [(3.95, 0.0), (3.95, 1.0), (3.6, 1.4), (3.6, 5.0), (3.9, 5.15), (3.9, 5.55), (3.08, 5.7),
-            (2.92, 17.0), (3.3, 17.2), (3.3, 17.75), (2.82, 17.9),
-            (2.66, 29.5), (3.12, 29.7), (3.12, 30.25), (2.56, 30.4),
-            (2.46, 38.4), (2.95, 38.7), (2.95, 39.4), (2.22, 39.5), (2.22, 42.5), (2.4, 42.6), (2.4, 42.9)]
-    lathe(b, 'towerstone', prof, 36, tx, ty, z, smooth=True)
-    lathe(b, 'pearl', [(2.38, 0.0), (1.7, 2.4), (0.95, 5.5), (0.42, 8.4), (0.12, 10.2), (0.0, 10.6)], 28, tx, ty,
-          z + 42.9, smooth=True)                                                  # the spire: pearl and silver
-    for zz, rr in ((5.55, 3.75), (17.75, 3.16), (30.25, 2.98), (39.4, 2.82)):    # galleries: battlements
-        merlons(b, 'towerstone', [(tx + rr * math.cos(math.radians(a)), ty + rr * math.sin(math.radians(a)), z + zz, a)
-                                  for a in range(0, 360, 15)], size=(0.34, 0.24, 0.42))
-    for k in range(8):                                                            # the crown of pinnacles
-        a = math.radians(22.5 + 45 * k)
-        px, py = tx + 2.62 * math.cos(a), ty + 2.62 * math.sin(a)
-        cyl(b, 'towerstone', px, py, z + 39.4, 0.24, 1.6, n=6)
-        lathe(b, 'pearl', [(0.26, 0.0), (0.0, 2.6)], 6, px, py, z + 41.0, smooth=False)
-    # pilasters and slit windows between them, every stage
-    for (z0, z1, r0, r1) in ((5.7, 17.0, 3.08, 2.92), (17.9, 29.5, 2.82, 2.66), (30.4, 38.4, 2.56, 2.46)):
-        for k in range(16):
-            a = 360.0 * k / 16
-            ar = math.radians(a)
-            rm = (r0 + r1) / 2
-            box(b, 'towerstone', tx + rm * math.cos(ar), ty + rm * math.sin(ar), z + z0, 0.26, 0.3, z1 - z0, rz=a)
-            if 45.0 < a < 135.0:
-                continue
-            a2 = math.radians(a + 11.25)
-            for (w0, w1) in ((z0 + 1.2, z0 + 1.2 + (z1 - z0) * 0.62),) if z1 - z0 > 9 else ((z0 + 1.0, z1 - 1.2),):
-                c = (tx + (rm + 0.02) * math.cos(a2), ty + (rm + 0.02) * math.sin(a2), z + w0)
-                panel(b, 'window', c, (math.cos(a2), math.sin(a2)), arch_pts(0.2, w1 - w0, k=0.6, n=4), depth=0.03)
-    for k in range(8):                                                            # the lantern's arches
-        a = math.radians(45 * k)
-        c = (tx + 2.23 * math.cos(a), ty + 2.23 * math.sin(a), z + 39.9)
-        panel(b, 'window', c, (math.cos(a), math.sin(a)), arch_pts(0.42, 2.2, k=0.55, n=5), depth=0.03)
-    # the balcony over the prow
-    by = ty - 2.66
-    zb = z + 24.0
-    lathe(b, 'towerstone', [(0.6, -1.4), (1.7, -0.25), (1.7, 0.0)], 14, tx, by - 0.9, zb, smooth=False, a0=180,
-          a1=360)
-    box(b, 'towerstone', tx, by - 0.2, zb - 0.25, 3.4, 1.4, 0.25)
-    merlons(b, 'towerstone', [(tx + 1.7 * math.cos(math.radians(a)), by - 0.9 + 1.7 * math.sin(math.radians(a)), zb,
-                               a) for a in range(195, 360, 22)], size=(0.3, 0.22, 0.5))
-    panel(b, 'window', (tx, ty - 2.67, zb), (0, -1), arch_pts(0.55, 2.4, k=0.55), depth=0.03)
-    # the door of the Tower Hall facing the Court, with its porch
-    panel(b, 'towerstone', (tx, ty - 3.6, z), (0, -1), arch_pts(1.25, 4.6, k=0.5), depth=0.2)
-    panel(b, 'gatedark', (tx, ty - 3.62, z), (0, -1), arch_pts(0.85, 3.7, k=0.5), depth=0.24)
-    for sx in (-1.6, -0.9, 0.9, 1.6):
-        cyl(b, 'towerstone', tx + sx, ty - 4.25, z, 0.17, 3.6, n=8, smooth=True)
-    box(b, 'towerstone', tx, ty - 4.1, z + 3.6, 4.0, 1.3, 0.45)
-    roof(b, 'slate', tx, ty - 4.1, z + 4.05, 3.8, 1.2, 0.7, 0.0, 'gable')
-    citadel_buildings(b, rng)
+    citadel_buildings(b, random.Random(1))
 
 
 def citadel_buildings(b, rng):
     z = ZC
     # Merethrond, the Great Hall of Feasts (west), buttressed
-    hx, hy = -5.6, 2.0
-    walls_box(b, 'housewall', hx, hy, z, 2.6, 6.0, 4.6, 0.0)
-    roof(b, 'slate', hx, hy, z + 4.6, 6.0, 2.6, 1.6, 90.0, 'gable')
+    hx, hy = -6.1, 2.0
+    walls_box(b, 'housewall', hx, hy, z, 2.0, 5.0, 4.6, 0.0)
+    roof(b, 'slate', hx, hy, z + 4.6, 5.0, 2.0, 1.4, 90.0, 'gable')
     for i in range(4):
-        box(b, 'wallstone', hx - 1.45, hy - 2.2 + i * 1.47, z, 0.45, 0.45, 3.8)
+        box(b, 'wallstone', hx - 1.15, hy - 1.9 + i * 1.27, z, 0.4, 0.4, 3.8)
     # the King's House (east), its dome
-    kx, ky = 5.5, 1.6
-    walls_box(b, 'housewall', kx, ky, z, 3.2, 3.6, 4.0, 0.0)
-    box(b, 'wallstone', kx, ky, z + 4.0, 3.4, 3.8, 0.35)
-    lathe(b, 'lead', [(1.35, 0.0), (1.35, 0.6), (0.0, 0.6)], 18, kx, ky, z + 4.35, smooth=False)
-    dome(b, 'lead', kx, ky, z + 4.95, 1.35, n=18, rings=6)
-    cyl(b, 'silver', kx, ky, z + 6.3, 0.07, 0.8, n=5)
-    # the Hall of the Kings behind the tower
-    walls_box(b, 'housewall', 0.0, 6.7, z, 6.6, 2.4, 5.2, 0.0)
-    roof(b, 'slate', 0.0, 6.7, z + 5.2, 6.6, 2.4, 1.4, 0.0, 'gable')
-    # colonnades flanking the Court of the Fountain
+    kx, ky = 5.9, 0.6
+    walls_box(b, 'housewall', kx, ky, z, 2.4, 2.8, 4.0, 0.0)
+    box(b, 'wallstone', kx, ky, z + 4.0, 2.6, 3.0, 0.35)
+    lathe(b, 'lead', [(1.05, 0.0), (1.05, 0.5), (0.0, 0.5)], 18, kx, ky, z + 4.35, smooth=False)
+    dome(b, 'lead', kx, ky, z + 4.85, 1.05, n=18, rings=6)
+    cyl(b, 'silver', kx, ky, z + 5.9, 0.07, 0.8, n=5)
+    # the Hall of the Kings, north of the Tree
+    walls_box(b, 'housewall', 0.0, 7.0, z, 5.6, 1.8, 5.2, 0.0)
+    roof(b, 'slate', 0.0, 7.0, z + 5.2, 5.6, 1.8, 1.2, 0.0, 'gable')
+    # colonnades flanking the approach from the prow
     for sx in (-1, 1):
         cx = sx * 5.6
         for i in range(6):
@@ -709,10 +659,8 @@ def citadel_buildings(b, rng):
     rr = R[6] - WT[6] - 0.9
     for i in range(20):
         a = 15.0 + 150.0 * i / 19
-        if 70.0 < a < 110.0:
-            continue
         x, y = polar(rr, a)
-        if abs(x) < 7.2 and y < 4.5 and abs(x - (-5.6)) < 2 or math.hypot(x - 5.5, y - 1.6) < 2.8:
+        if math.hypot(x - hx, y - hy) < 3.4 or math.hypot(x - kx, y - ky) < 2.9 or (abs(x) < 3.9 and y > 5.0):
             continue
         hgt = rng.uniform(2.6, 4.4)
         walls_box(b, 'housewall', x, y, z, 1.6, 1.4, hgt, a + 90)
@@ -782,7 +730,7 @@ CAM = Vector((0.0, -0.68, 0.73))                    # towards the game's camera
 
 def build_tree(b):
     """The Court of the Fountain and the White Tree (its own model and texture, the landmark's heart)."""
-    b.ao_distance = 2.5
+    b.ao_distance = 5.0
     b.normal_fn = tree_normals
     tree_palette()
     rng = random.Random(1419)
@@ -830,33 +778,33 @@ def white_tree(b, rng, x, y, z):
     limbs that rise and then spread wide like an umbrella over the court, four more orders of branches tapering to
     fine twigs (the outermost drooping over the pool); hanging sprays of long leaves, dark above and silver beneath,
     UNDER the branches (so the pale branches show from above), white blossom at the twig tips."""
-    fork_h = 3.5 * TS
-    axis = spline([(x, y, z - 0.4), (x + 0.17, y - 0.09, z + 1.1 * TS), (x - 0.2, y + 0.14, z + 2.2 * TS),
-                   (x + 0.14, y - 0.06, z + fork_h)], 16)
+    fork_h = FORK_H
+    axis = spline([(x, y, z - 0.4), (x + 0.35, y - 0.2, z + 0.32 * fork_h), (x - 0.4, y + 0.3, z + 0.64 * fork_h),
+                   (x + 0.3, y - 0.12, z + fork_h)], 16)
     n_ax = len(axis)
-    mtube(b, 'wtbark', axis, [(0.6 - 0.2 * i / (n_ax - 1)) * TS for i in range(n_ax)], n=12, tip=False)
+    mtube(b, 'wtbark', axis, [(0.6 - 0.2 * i / (n_ax - 1)) * TW for i in range(n_ax)], n=12, tip=False)
     strand_tops = []
     for i in range(6):
         th0 = 2 * math.pi * i / 6 + rng.uniform(-0.15, 0.15)
         pts, rad = [], []
         for j, p in enumerate(axis):
             t = j / (n_ax - 1)
-            th = th0 + 1.5 * t                                             # the twist
-            ro = (0.46 * (1 - 0.3 * t) + 0.8 * max(0.0, 1 - t / 0.16) ** 2) * TS   # flaring into roots
+            th = th0 + 2.4 * t                                             # the twist
+            ro = (0.46 * (1 - 0.3 * t) + 0.8 * max(0.0, 1 - t / 0.16) ** 2) * TW   # flaring into roots
             pts.append((p[0] + math.cos(th) * ro, p[1] + math.sin(th) * ro, p[2] - 0.25 * max(0.0, 1 - t / 0.12)))
-            rad.append((0.27 * (1 - 0.25 * t) + 0.08 * max(0.0, 1 - t / 0.16)) * TS)
+            rad.append((0.27 * (1 - 0.25 * t) + 0.08 * max(0.0, 1 - t / 0.16)) * TW)
         mtube(b, 'wtbark', pts, rad, n=8, tip=False)
-        strand_tops.append((Vector(pts[-1]), th0 + 1.5))
+        strand_tops.append((Vector(pts[-1]), th0 + 2.4))
     for k in range(7):                                                     # roots over the sward
         a = 2 * math.pi * k / 7 + rng.uniform(-0.2, 0.2)
         pts = []
         for i in range(6):
             t = i / 5
-            rr = (0.55 + 2.4 * t) * TS
+            rr = (0.55 + 2.4 * t) * TW
             pts.append((x + math.cos(a + 0.25 * t) * rr, y + math.sin(a + 0.25 * t) * rr,
                         z + 0.05 + 0.45 * (1 - t) ** 2))
-        mtube(b, 'wtbark', spline(pts, 10), [(0.3 * (1 - 0.85 * i / 10) + 0.03) * TS for i in range(11)], n=6)
-    CROWN.update(c=(x, y - 0.5, z + fork_h + 2.6 * TS), r=(6.4 * TS, 5.2 * TS, 3.0 * TS))
+        mtube(b, 'wtbark', spline(pts, 10), [(0.3 * (1 - 0.85 * i / 10) + 0.03) * TW for i in range(11)], n=6)
+    CROWN.update(c=(x, y, z + fork_h + 3.4 * TS), r=(6.0 * TS, 6.0 * TS, 4.0 * TS))
     tips, sprays, blooms = [], [], []
     SIDES = (10, 7, 5, 4, 3)
     NSEC = (12, 8, 6, 4, 3)
@@ -875,15 +823,13 @@ def white_tree(b, rng, x, y, z):
                 bend = Vector((0, 0, -0.24))                               # the outer twigs droop
             jit = Vector((rng.gauss(0, 0.16), rng.gauss(0, 0.16), rng.gauss(0, 0.08)))
             d = (d + bend + jit).normalized()
-            if depth <= 1 and p.y > TOWER[1] - 5.0:
-                d = (d + Vector((0, -0.6, 0))).normalized()                # keep off the tower
             p = p + d * (L / 4)
             ctrl.append(p.copy())
         path = [Vector(q) for q in spline([tuple(c) for c in ctrl], NSEC[depth] * 2)]
         step = max(1, len(path) // NSEC[depth])
         path = path[::step] + ([path[-1]] if (len(path) - 1) % step else [])
         nn = len(path)
-        radii = [max(0.03, r0 * (1.0 - 0.45 * i / (nn - 1))) for i in range(nn)]
+        radii = [max(0.05, r0 * (1.0 - 0.45 * i / (nn - 1))) for i in range(nn)]
         mtube(b, 'wtbark', [tuple(q) for q in path], radii, n=SIDES[depth], tip=depth >= 3)
         if depth >= 2:
             for t in ((0.55, 0.95) if depth == 2 else (0.45, 0.92)):
@@ -907,16 +853,15 @@ def white_tree(b, rng, x, y, z):
             Ls = L * rng.uniform(0.56, 0.68)
             branch(q, nd, Ls, radii[i] * 0.72, depth + 1)
     # the six limbs from the strands' tops: spreading wide, east-west and towards the court (the tower is behind)
-    yaws = [-90.0, -35.0, 25.0, 155.0, 215.0, 90.0]
+    yaws = [-90.0 + 60.0 * i for i in range(6)]          # all round: nothing stands beside it now
     for i, yd in enumerate(yaws):
         top, _ = strand_tops[i]
         yd += rng.uniform(-12, 12)
-        north = math.sin(math.radians(yd)) > 0.6
-        pitch = math.radians(rng.uniform(44, 56) if not north else 62)
+        pitch = math.radians(rng.uniform(56, 68))
         d = Vector((math.cos(math.radians(yd)) * math.cos(pitch), math.sin(math.radians(yd)) * math.cos(pitch),
                     math.sin(pitch)))
-        L = rng.uniform(3.6, 4.2) * TS * (0.6 if north else 1.0)
-        branch(top, d, L, 0.34 * TS, 0)
+        L = rng.uniform(3.6, 4.2) * TS
+        branch(top, d, L, 0.34 * TW * 1.25, 0)
     # foliage: hanging sprays UNDER the branches (a little behind them), blossom at the twig ends ON TOP
     for p, depth in sprays:
         n = 2 if depth == 2 else 1
@@ -942,65 +887,23 @@ def white_tree(b, rng, x, y, z):
 
 # --------------------------------------------------------------------------------------------- skinned: the banner
 def build_eye(b):
-    """The King's banner on a pole above the pinnacle: black, with the White Tree, seven stars and the crown in white
-    (Tolkien, V.6). It swings with the wind (PIVOT_MATS)."""
+    """The skinned part (Carn Dum's layout; v3 has no banner): two stone benches on the court, beside the pool."""
     build_palette()
-    material('flag', h('141519'))
-    blib.PALETTE['flag'].update(scale=2.0, glow=True, glow_color=h('f2f0ea'), uv_boost=8.0)
-    tx, ty = TOWER
-    z0 = TOWER_TOP - 0.4
-    cyl(b, 'silver', tx, ty, z0, 0.08, FLAG_Z + 1.7 - z0, n=6)
-    lathe(b, 'silver', [(0.18, 0.0), (0.0, 0.4)], 6, tx, ty, FLAG_Z + 1.7, smooth=False)
-    L, H = 4.0, 2.6
-    v, f = [], []
-    nseg = 8
-    for i in range(nseg + 1):
-        u = i / nseg
-        xx = tx + 0.1 + L * u
-        yy = ty + 0.22 * math.sin(u * 5.0) * u
-        for (zz, dy) in ((FLAG_Z + H / 2, -0.03), (FLAG_Z - H / 2 + 0.2 * u, -0.03), (FLAG_Z - H / 2 + 0.2 * u, 0.03),
-                         (FLAG_Z + H / 2, 0.03)):
-            v.append((xx, yy + dy, zz))
-    for i in range(nseg):
-        a, c = 4 * i, 4 * (i + 1)
-        f += [(a, c, c + 1, a + 1), (a + 3, a + 2, c + 2, c + 3)]
-    f.append((4 * nseg, 4 * nseg + 3, 4 * nseg + 2, 4 * nseg + 1))
-    b.add(v, [q[::-1] for q in f], 'flag')
-    b.glow = dict(lines=emblem_lines(tx + 0.1, FLAG_Z - H / 2, L, H),
-                  box=(tx + 0.1, tx + 0.1 + L, FLAG_Z - H / 2, FLAG_Z + H / 2), sigma=(0.03, 0.045))
-
-
-def emblem_lines(x0, z0, L, H):
-    """The arms of Elessar: the White Tree, seven stars about it, the high crown above (lines in the flag's plane)."""
-    def P(u, v):
-        return x0 + u * L, z0 + v * H
-    segs = [((0.5, 0.12), (0.5, 0.56), 0.05), ((0.5, 0.15), (0.43, 0.08), 0.03), ((0.5, 0.15), (0.57, 0.08), 0.03),
-            ((0.5, 0.36), (0.4, 0.5), 0.035), ((0.4, 0.5), (0.36, 0.6), 0.025), ((0.5, 0.36), (0.6, 0.5), 0.035),
-            ((0.6, 0.5), (0.64, 0.6), 0.025), ((0.5, 0.46), (0.44, 0.6), 0.03), ((0.5, 0.46), (0.56, 0.6), 0.03),
-            ((0.5, 0.56), (0.5, 0.64), 0.025), ((0.4, 0.5), (0.33, 0.52), 0.02), ((0.6, 0.5), (0.67, 0.52), 0.02),
-            # the crown: a band and three tall points
-            ((0.44, 0.72), (0.56, 0.72), 0.03), ((0.44, 0.72), (0.43, 0.83), 0.022), ((0.5, 0.72), (0.5, 0.88), 0.022),
-            ((0.56, 0.72), (0.57, 0.83), 0.022)]
-    out = [(*P(*a), *P(*c), w * H) for a, c, w in segs]
-    for i in range(7):                                                   # seven stars in an arch over the tree
-        ang = math.radians(162 - 144 * i / 6)
-        cu, cv = 0.5 + 0.3 * math.cos(ang) * 0.68, 0.48 + 0.34 * math.sin(ang)
-        for da in (0.0, 60.0, 120.0):
-            a = math.radians(da + 90)
-            du, dv = 0.026 * math.cos(a) * 0.68, 0.026 * math.sin(a)
-            out.append((*P(cu - du, cv - dv), *P(cu + du, cv + dv), 0.014 * H))
-    return out
+    for (x, y) in ((POOL[0] - 2.2, POOL[1] - 1.6), (POOL[0] + 1.9, POOL[1] - 0.4)):
+        box(b, 'towerstone', x, y, ZC, 1.6, 0.5, 0.42)
+        for sx in (-0.6, 0.6):
+            box(b, 'towerstone', x + sx, y, ZC, 0.2, 0.45, 0.4)
 
 
 def rig():
-    return []                     # no effects: the tower shines white, the Tree by its blossom
+    return []                     # no effects: the Tree shines by its blossom
 
 
-def _wind(t):
-    return 18.0 * math.sin(2 * math.pi * t / 6.0) + 7.0 * math.sin(4 * math.pi * t / 6.0 + 1.0)
+def _still(t):
+    return 0.3 * math.sin(2 * math.pi * t / 12.0)
 
 
-GAZE = dict(fn=_wind, T=6.0, spans=60)
+GAZE = dict(fn=_still, T=12.0, spans=60)
 
 EXTRA_STATICS = [('walls', build_walls, 2048), ('town', build_town, 2048), ('town2', build_town2, 2048),
                  ('citadel', build_citadel, 2048), ('tree', build_tree, 2048)]
@@ -1008,8 +911,8 @@ EXTRA_STATICS = [('walls', build_walls, 2048), ('town', build_town, 2048), ('tow
 PREVIEW = [((0, -230, 300), (0, 2, 62), 44),                                     # the game's view
            ((0, -120, 140), (0, -4, 70), 36),
            ((120, -150, 150), (0, 0, 60), 40),
-           ((0, -38, ZC + 30), (TREE[0], TREE[1], ZC + 4.5), 40),               # the White Tree
-           ((-10, -22, ZC + 12), (TREE[0], TREE[1] + 0.5, ZC + 5.0), 50),       # under the Tree
+           ((0, -95, ZC + 60), (TREE[0], TREE[1], ZC + 24), 40),                # the White Tree
+           ((-24, -50, ZC + 14), (TREE[0], TREE[1], ZC + 20), 36),              # under the Tree
            ((0, -70, 60), (0, -20, 20), 40),                                    # the Great Gate under the prow
            ((-40, -55, 40), (-14, -22, 12), 40)]                                # a gate of the second wall
-PREVIEW_EYE = [((0, -14, FLAG_Z + 2), (2.0, TOWER[1], FLAG_Z), 40)]
+PREVIEW_EYE = [((0, -30, ZC + 14), (POOL[0], POOL[1], ZC), 40)]
