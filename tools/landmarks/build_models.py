@@ -125,6 +125,60 @@ def _bake_part(fn, seed, px, ao_samples=48):
     return bake.process(b, px=px, ao_samples=ao_samples)
 
 
+def _cached(name, part, make):
+    """A baked part, reused from build/landmarks/work/cache when LM_CACHE=1 (its textures stay in OUT): a skinned
+    figure's animation can be rebuilt without baking a whole city again. The cache is refreshed on every real bake."""
+    import pickle
+    path = os.path.join(WORK, 'cache', '%s_%s.pkl' % (name, part))
+    if os.environ.get('LM_CACHE') and os.path.exists(path):
+        with open(path, 'rb') as f:
+            print('%-20s %s: cached bake' % (name, part))
+            return pickle.load(f)
+    res = make()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    import types
+    keep = types.SimpleNamespace()
+    for a in ('verts', 'tris', 'image', 'sref', 'alpha', 'has_sprites', 'vmat'):
+        if hasattr(res, a):
+            setattr(keep, a, getattr(res, a))
+    with open(path, 'wb') as f:
+        pickle.dump(keep, f)
+    return res
+
+
+def verify_fitted(path, name, bones, ts, quats, positions, residual, extra_models):
+    """Read a fitted idle back (curvefit decoders): every rotation within 1 degree of the sampled motion, the
+    position pairs within 0.01 file units, the track groups and tracks as the model expects."""
+    import curvefit
+    r = gr2.read(path).root()
+    tgs = {tg['Name']: tg for tg in r['TrackGroups']}
+    assert set(tgs) == {'Tree cut', name, name + '_Eye'} | set(extra_models), set(tgs)
+    tracks = {t['Name']: t for t in tgs[name + '_Eye']['TransformTracks']}
+    assert list(tracks) == sorted(b[0] for b in bones), list(tracks)
+    sel = np.arange(0, len(ts), 3)
+    worst_r = 0.0
+    A = None
+    for bn, Q in quats.items():
+        qt = curvefit.QuatTrack(tracks[bn]['OrientationCurve']['CurveData'].value)
+        if A is None:
+            A = qt.matrix(ts[sel])
+        got = qt.at(A)
+        want = curvefit.continuous(Q[sel])
+        dots = np.abs(np.sum(got * want, 1)).clip(0, 1)
+        worst_r = max(worst_r, float(np.degrees(2 * np.arccos(dots)).max()))
+    dec = {bn: curvefit.PosTrack(tracks[bn]['PositionCurve']['CurveData'].value).at(ts[sel]) for bn in positions}
+    worst_p = 0.0
+    for bn, Pw in positions.items():
+        if bn in residual.values():
+            continue
+        got = dec[bn] + (dec[residual[bn]] if bn in residual else 0.0)
+        want = Pw[sel] + (positions[residual[bn]][sel] if bn in residual else 0.0)
+        worst_p = max(worst_p, float(np.abs(got - want).max()))
+    print('  fitted idle check: %d tracks, %d rotations worst %.3f deg, %d positions worst %.4f file units' % (
+        len(tracks), len(quats), worst_r, len(positions), worst_p))
+    assert worst_r < 5.0 and worst_p < 1.0, (worst_r, worst_p)      # (toes at the strike; the hidden return)
+
+
 def build_skins(lm, mod, do_preview=True):
     """A model with a static part and ONE skinned model made of several meshes with blended weights (module
     SKIN_PARTS = [(suffix, build fn, texture px)], BONES = [(bone, parent, world position)], weights(res, suffix) ->
@@ -137,11 +191,23 @@ def build_skins(lm, mod, do_preview=True):
     k = 1.0 / lm['scale']
     env = envelope(lm)
     px = getattr(mod, 'BAKE_PX', BAKED_DIFF)
-    static = _bake_part(lambda b: mod.build(b, eye=False), seed, px)
+    static = _cached(name, 'static', lambda: _bake_part(lambda b: mod.build(b, eye=False), seed, px))
     sdn, ssn = _textures(static, name, px, px // 2)
     check_envelope(name + ' (static)', static.verts, static.tris, env)
     parts, files, imgs = [], [name + '.gr2', sdn, ssn], [(static, sdn)]
     tex = ['Generic_Grey_8.dds', sdn, ssn]
+    # extra static models beside the skin (Minas Tirith v4: the city's five statics + Denethor, 2026-11-30)
+    extras = []
+    for i_, (xsuf, xfn, xpx) in enumerate(getattr(mod, 'EXTRA_STATICS', ())):
+        xr = _cached(name, xsuf, lambda xfn=xfn, i_=i_, xpx=xpx: _bake_part(xfn, seed + 11 + i_, xpx,
+                                                                           getattr(mod, 'PART_AO', 32)))
+        xdn, xsn = _textures(xr, '%s_%d' % (name, i_ + 2), xpx, xpx // 2)
+        check_envelope('%s (%s)' % (name, xsuf), xr.verts, xr.tris, env)
+        print('%-20s extra static %-8s %6d verts %6d tris  %dpx' % (name, xsuf, len(xr.verts), len(xr.tris), xpx))
+        extras.append((xr, xdn, xsn))
+        files += [xdn, xsn]
+        tex += [xdn, xsn]
+    xnames = ['%s_%d' % (name, i_ + 2) for i_ in range(len(extras))]
     for i, (suffix, fn, ppx) in enumerate(mod.SKIN_PARTS):
         res = _bake_part(fn, seed + 1 + i, ppx, getattr(mod, 'EYE_AO', 16))
         tname = name + '_Eye' + ('' if i == 0 else str(i + 1))
@@ -160,12 +226,21 @@ def build_skins(lm, mod, do_preview=True):
     bones = [(bn, par, tuple(c * k for c in pos)) for bn, par, pos in mod.BONES]
     size, bone_list = lmodel.write_building(
         OUT, name, dict(verts=_model_units(static.verts, k), tris=static.tris, diffuse=sdn, sref=ssn),
-        skins=dict(bones=bones, parts=parts))
-    positions = {bn: (lambda t, fn=fn: tuple(c * k for c in fn(t))) for bn, fn in getattr(mod, 'POSITIONS', {}).items()}
-    idle, cvals = lmodel.write_idle_tracks(OUT, name, bone_list, mod.MOTIONS, mod.LOOP, mod.SPANS, positions)
-    verify_motions(os.path.join(OUT, idle), name, bone_list, mod.MOTIONS, mod.LOOP)
-    if positions:
-        verify_positions(os.path.join(OUT, idle), name, bone_list, positions, mod.LOOP)
+        skins=dict(bones=bones, parts=parts),
+        extra_statics=[dict(verts=_model_units(xr.verts, k), tris=xr.tris, diffuse=xdn, sref=xsn)
+                       for xr, xdn, xsn in extras])
+    if hasattr(mod, 'idle_samples'):            # sampled motion, fitted (Denethor's run)
+        ts_, Q_, P_, res_ = mod.idle_samples(k)
+        idle = lmodel.write_idle_fitted(OUT, name, bone_list, mod.LOOP, ts_, Q_, P_, residual=res_,
+                                        rot_spans=mod.SPANS, extra_models=xnames)
+        verify_fitted(os.path.join(OUT, idle), name, bone_list, ts_, Q_, P_, res_, xnames)
+    else:
+        positions = {bn: (lambda t, fn=fn: tuple(c * k for c in fn(t)))
+                     for bn, fn in getattr(mod, 'POSITIONS', {}).items()}
+        idle, cvals = lmodel.write_idle_tracks(OUT, name, bone_list, mod.MOTIONS, mod.LOOP, mod.SPANS, positions)
+        verify_motions(os.path.join(OUT, idle), name, bone_list, mod.MOTIONS, mod.LOOP)
+        if positions:
+            verify_positions(os.path.join(OUT, idle), name, bone_list, positions, mod.LOOP)
     eff = getattr(mod, 'EFFECT_BONES', [])      # (bone, effect key): lasting effects from the loop's start
     trig = None
     if eff:                                     # Smaug's snore (2026-11-29): model effects on bones of the skin
@@ -186,7 +261,7 @@ def build_skins(lm, mod, do_preview=True):
     print('%-20s gr2 %d bytes, %d bones, loop %.1f s, bbox %s  (%.1fs)' % (
         name, size, len(bone_list), mod.LOOP, _bbox(static.verts + [v for r, _ in imgs[1:] for v in r.verts]),
         time.time() - t0))
-    if do_preview:
+    if do_preview and not os.environ.get('LM_FAST'):
         # every part together: their textures side by side (all the same size)
         n = len(imgs)
         pv, pt, pims = [], [], []

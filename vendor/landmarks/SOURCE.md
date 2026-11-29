@@ -23,3 +23,4 @@ model's folder is packed (except `.md` / `.txt`).
 
 To replace a model: rebuild it, convert it the same way, copy the files here, and keep the file names that
 `tools/landmarks/improvements.py` names.
+- MinasTirith v4 (2026-11-30): + Denethor (skinned figure + fire effects MEC_Denethor*), built by tools/landmarks/build_models.py from models/minas_tirith.py + denethor.py + models/denethor_body.py

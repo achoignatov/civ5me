@@ -405,6 +405,36 @@ are `TimedTrigger` files on bones listed in `BoneUsage` (as the stock gold mine 
   v1-v4). `improvements.VIS_MODELS` rows now take an optional third item, the loop length (the Balrog's fire: 600 s).
   Bag End's 24 s puffs and candle flicker probably need theirs set to 24 too.
 
+- ***Minas Tirith v4: DENETHOR'S LAST RUN (2026-11-30)*** (installed, awaiting the in-game test). The skinned part
+  (the two benches until v3; they are static now, in the court) is the burning Steward: a 10 s loop in which he
+  bursts out of the White Tree's base, runs across the lawn (footsteps between the Tree's roots), the court and down
+  the middle of the prow, steps onto the lookout at its point (the pennant moved to the east parapet), throws himself
+  off and falls straight down the prow's face for ~3.4 s, disappearing behind the Great Gate's gatehouse (top z 14;
+  below z 12.5 he is hidden from the game's camera), then returns hidden (under the ground, up inside the city's cone)
+  to the Tree. Files: `tools/landmarks/denethor.py` (skeleton + motion, numpy), `models/denethor_body.py` (SDF body,
+  ember-crusted clothes, skin weights), `denethor_env.py` (the city's real geometry along his way:
+  `build/landmarks/work/denethor_env.npz`), `denethor_check.py` (foot slip, knee/elbow ranges, soles vs ground, the fall
+  vs the prow's rock, stick-figure sheets; `--decoded` measures the WRITTEN curves), `curvefit.py`, `preview_denethor.py`
+  (renders the written files: `build/landmarks/denethor/*.mp4`).
+  - *Motion:* path + speed profile + cadence from running data; footsteps planned on flat spots (never on a root or
+    the kerb), each foot PLANTED (heel strike, flat, heel rise about the ball) and the legs solved by two-bone IK
+    (`knee_pole` = the leg turned 90 degrees forward about the pelvis's left-right axis: never singular); swings in
+    JOINT-ANGLE space (`SwingJ`: from the toe-off pose to the landing pose with matched angular velocities, through
+    heel-recovery / thigh-vertical / knee-drive keys); the swinging foot level in the world late in the swing (toes
+    up); pelvis bob, rotation, obliquity, lean into curves; trunk counter-rotation; flailing arms. Leap: stance on the
+    lookout, gather, takeoff at 64 degrees; fall with quadratic drag (terminal 33 u/s), drift dying away (tau 0.4 s),
+    upright-ish tumble with windmilling arms and kicking legs (more pitch made his legs swing into the rock).
+    Measured: foot slip 0 (decoded from the written curves <= 0.018 units), knee 15..158 deg (128 on flat ground).
+  - *Curves:* LEAST-SQUARES fits (`lmodel.write_idle_fitted`): 21 rotation curves of 500 spans, the pelvis path on the
+    8-bit D3K8uC8u (255 spans) with the 'hips' child carrying the mover's quantisation error (exact pair); the effect
+    bones (children of the mover, never turning) follow body points. Bind pose hidden inside the city (`BIND`).
+  - *Flames:* the Balrog's shader fire (`flames.write_fire_quads`), 4 effects on 7 bones (blaze on the chest, hips,
+    head, forearms and shins), cards in front of him facing the camera, stock embers; lasting triggers, fScrollTime 600.
+  - *Build:* `build_skins` now takes `EXTRA_STATICS` + a module's `idle_samples`; `LM_CACHE=1` reuses the baked city
+    (`build/landmarks/work/cache`), `LM_FAST=1` skips the big preview: a motion change rebuilds in ~25 s.
+  - *Untested in game:* a 30-bone skinned figure beside five extra statics (Smaug v9's layout drew); 500-span rotation
+    curves and the fitted 8-bit position pair; effects riding moving bones far from the bind pose.
+
 ## 5. Making a model
 
 **Authoring rules:** in-game units, Z up, origin at the hex centre, ground at z = 0, −Y = south = towards the

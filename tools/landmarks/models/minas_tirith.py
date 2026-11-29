@@ -434,7 +434,7 @@ def build_walls(b):
                 rz=math.degrees(math.atan2(y1 - y0, x1 - x0)) - 90)
         merlons(b, 'wallstone', teeth, size=(0.5, 0.36, 0.55))
     box(b, 'wallstone', 0.0, -PR1 + 0.6, ZC - 0.1, 0.9, 1.2, 1.0)           # the point: a lookout
-    pennant(b, 0.0, -PR1 + 0.7, ZC + 0.9, hgt=2.6, L=1.4, ang=0.0)
+    pennant(b, hw_top(19.0) - 0.18, -19.0, ZC + 0.9, hgt=2.6, L=1.4, ang=0.0)   # (v4: off the lookout)
     # towers on the walls (none on the back where the camera never looks; none by the gates and the prow)
     for k in range(6):
         r = R[k]
@@ -753,6 +753,10 @@ def court(b, rng):
     for a in (215.0, 325.0, 150.0, 30.0):                                                # the guards
         gx, gy = x + (LAWN_R + 0.75) * math.cos(math.radians(a)), y + (LAWN_R + 0.75) * math.sin(math.radians(a))
         guard(b, gx, gy, z, a + 180.0)
+    for (bx, by) in ((POOL[0] - 2.2, POOL[1] - 1.6), (POOL[0] + 1.9, POOL[1] - 0.4)):   # two stone benches
+        box(b, 'towerstone', bx, by, ZC, 1.6, 0.5, 0.42)
+        for sx in (-0.6, 0.6):
+            box(b, 'towerstone', bx + sx, by, ZC, 0.2, 0.45, 0.4)
 
 
 def guard(b, x, y, z, face):
@@ -885,25 +889,86 @@ def white_tree(b, rng, x, y, z):
     print('  White Tree: %d sprays, %d blossoms, %d twig ends' % (len(sprays), len(blooms), len(tips)))
 
 
-# --------------------------------------------------------------------------------------------- skinned: the banner
-def build_eye(b):
-    """The skinned part (Carn Dum's layout; v3 has no banner): two stone benches on the court, beside the pool."""
-    build_palette()
-    for (x, y) in ((POOL[0] - 2.2, POOL[1] - 1.6), (POOL[0] + 1.9, POOL[1] - 0.4)):
-        box(b, 'towerstone', x, y, ZC, 1.6, 0.5, 0.42)
-        for sx in (-0.6, 0.6):
-            box(b, 'towerstone', x + sx, y, ZC, 0.2, 0.45, 0.4)
+# --------------------------------------------------------------------------------------------- skinned: DENETHOR
+# v4 (2026-11-30, the user: "Denethor's last moments ... engulfed in flames running from the tree, jumping over the
+# edge and falling to the ground ... a 10 seconds loop"): the skinned part is the burning Steward (denethor.py: the
+# motion; denethor_body.py: the body), the effects his flames (shader fire on bones that follow his body, never
+# turning, so the flames always stream up).
+import denethor as _dn                                          # noqa: E402
+import denethor_body as _db                                     # noqa: E402
+
+LOOP = _dn.LOOP
+SPANS = 500                         # rotation curves: 50 per second (his strides take 0.34 s)
+MOTIONS = {}
+BONES = _dn.bones_for_writer()
+EYE_AO = 24
+FIRE_SETS = {                       # effect key: (effect file, bones, cards [(dx, dz, w, h, yaw)] authoring units)
+    'DEN_BLAZE': ('MEC_DenethorBlaze', ['fxchest'], [(-0.25, -1.2, 2.2, 3.3, -24), (0.3, -1.1, 1.9, 3.0, 22),
+                                                     (0.0, -0.9, 1.6, 3.5, 4)]),
+    'DEN_FIRE': ('MEC_DenethorFire', ['fxhips'], [(-0.2, -0.6, 1.9, 2.4, 18), (0.25, -0.65, 1.7, 2.2, -20)]),
+    'DEN_HEAD': ('MEC_DenethorHead', ['fxhead'], [(-0.1, -0.4, 1.2, 1.7, -15), (0.12, -0.35, 1.0, 1.5, 14)]),
+    'DEN_LIMB': ('MEC_DenethorLimb', ['fxarml', 'fxarmr', 'fxlegl', 'fxlegr'],
+                 [(-0.08, -0.35, 0.95, 1.5, -18), (0.1, -0.3, 0.8, 1.3, 16)]),
+}
+EFFECT_BONES = [(bn, key) for key, (_, bones, _) in FIRE_SETS.items() for bn in bones]
+_MOTION = {}
 
 
-def rig():
-    return []                     # no effects: the Tree shines by its blossom
+def motion():
+    if 'm' not in _MOTION:
+        import os
+        env = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'build', 'landmarks', 'work',
+                           'denethor_env.npz')
+        _MOTION['m'] = _dn.build(env)
+    return _MOTION['m']
 
 
-def _still(t):
-    return 0.3 * math.sin(2 * math.pi * t / 12.0)
+def build_denethor(b):
+    b.ao_distance = 0.6
+    _db.build(b)
 
 
-GAZE = dict(fn=_still, T=12.0, spans=60)
+SKIN_PARTS = [('denethor', build_denethor, 1024)]
+
+
+def weights(res, suffix):
+    return _db.weights([v[0] for v in res.verts])
+
+
+def idle_samples(k):
+    """(ts, quats, positions, residual) for lmodel.write_idle_fitted: his whole loop."""
+    ts, Q, P = _dn.samples(motion(), k)
+    return ts, Q, P, {'hips': 'mover'}
+
+
+def model_effects(out_dir, k):
+    """His flames: the game's own shader fire (flames.write_fire_quads) on cards standing up from each effect
+    bone, turned towards the game's camera and fanned a little round the vertical."""
+    import flames
+    import os
+    import numpy as np
+    import dds
+    bases, masks = flames.fire_textures(out_dir, 'MEC_Denethor')
+    # write_fire_quads names <prefix>_Ember.dds for the embers layer: the stock rising sparks
+    emb = flames._stock_rgba('fx_fire_pit_fire_base_02.dds')
+    dds.write_dxt3(os.path.join(out_dir, 'MEC_Denethor_Ember.dds'), np.clip(emb, 0, 255).astype(np.uint8))
+    files = bases + masks + ['MEC_Denethor_FireUV.dds', 'MEC_Denethor_EmberUV.dds', 'MEC_Denethor_Ember.dds']
+    up = (0.0, 0.28, 1.0)
+    n_up = math.sqrt(sum(c * c for c in up))
+    up = tuple(c / n_up for c in up)
+    for key, (name, _bones, cards) in FIRE_SETS.items():
+        quads = []
+        for i, (dx, dz, w, hgt, yaw) in enumerate(cards):
+            c, s_ = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+            tan = (c, s_, 0.0)
+            base = (dx, (-0.55, 0.3, -0.3, 0.15)[i % 4], dz)      # most cards in FRONT of him (camera side)
+            P = []
+            for (u, v) in ((-0.5, 0.0), (0.5, 0.0), (0.5, 1.0), (-0.5, 1.0)):
+                P.append(tuple((base[j] + tan[j] * u * w + up[j] * v * hgt) * k for j in range(3)))
+            quads.append((P[0], P[1], P[2], P[3], i % 4))
+        files += flames.write_fire_quads(out_dir, name, quads, bases, masks)
+    return files
+
 
 EXTRA_STATICS = [('walls', build_walls, 2048), ('town', build_town, 2048), ('town2', build_town2, 2048),
                  ('citadel', build_citadel, 2048), ('tree', build_tree, 2048)]

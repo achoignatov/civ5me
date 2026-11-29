@@ -205,4 +205,5 @@ def main():
         print('wrote', out.filepath_raw)
 
 
-main()
+if __name__ == '__main__':
+    main()

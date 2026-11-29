@@ -289,6 +289,15 @@ EFFECTS = {
     'PIPE_PUFFS': dict(name='ART_DEF_VEFFECT_MEC_PIPE_PUFFS', model='ART_DEF_MEFFECT_MEC_PIPE_PUFFS',
                        file='MEC_BagEndPuffs.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
     # Smaug's snore (2026-11-29, v13): one fume of smoke out of his snout as he breathes out (puffs.py cards, file units)
+    # Minas Tirith v4: Denethor's flames (the game's shader fire on cards; bones follow his body, file units)
+    'DEN_BLAZE': dict(name='ART_DEF_VEFFECT_MEC_DEN_BLAZE', model='ART_DEF_MEFFECT_MEC_DEN_BLAZE',
+                      file='MEC_DenethorBlaze.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
+    'DEN_FIRE': dict(name='ART_DEF_VEFFECT_MEC_DEN_FIRE', model='ART_DEF_MEFFECT_MEC_DEN_FIRE',
+                     file='MEC_DenethorFire.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
+    'DEN_HEAD': dict(name='ART_DEF_VEFFECT_MEC_DEN_HEAD', model='ART_DEF_MEFFECT_MEC_DEN_HEAD',
+                     file='MEC_DenethorHead.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
+    'DEN_LIMB': dict(name='ART_DEF_VEFFECT_MEC_DEN_LIMB', model='ART_DEF_MEFFECT_MEC_DEN_LIMB',
+                     file='MEC_DenethorLimb.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
     'SMAUG_FUME': dict(name='ART_DEF_VEFFECT_MEC_SMAUG_FUME', model='ART_DEF_MEFFECT_MEC_SMAUG_FUME',
                        file='MEC_SmaugFume.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
     # the Balrog: the glow of his eyes and maw (glow.py), our animated flame tongues (flames.py) on the head, the

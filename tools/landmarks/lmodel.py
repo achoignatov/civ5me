@@ -471,3 +471,43 @@ def write_fxsxml(path, mesh, textures, animation=None, triggers_file=None, trigg
     L.append('</Asset>')
     with open(path, 'w', newline='\r\n') as f:
         f.write('\n'.join(L) + '\n')
+
+
+def write_idle_fitted(out_dir, name, bones, T, ts, quats, positions, residual=None, rot_spans=500,
+                      extra_models=()):
+    """Idle animation of a skins= model whose bones follow SAMPLED motion (Denethor's run, 2026-11-30): quats =
+    {bone: N x 4 (x, y, z, w) local rotations at ts}, positions = {bone: N x 3 local positions in FILE units at ts};
+    both fitted by least squares (curvefit.py) in the stock formats (D4nK16uC15u / D3K8uC8u). residual = {child:
+    parent}: the child's position curve also carries the parent's 8-bit quantisation error (same knots), so the pair
+    is exact. Every other bone keeps its rest offset. extra_models: further static models' track groups.
+    Returns the file name."""
+    import numpy as np
+    import curvefit
+    import puffs
+    curves = Curves(gr2.read(ANIM_TEMPLATE).root())
+    oil = gr2.read(puffs.OIL_ANIM).root()
+    m_d3k8 = [t for t in oil['TrackGroups'][0]['TransformTracks'] if t['Name'] == 'Point01'][0][
+        'PositionCurve']['CurveData'].members
+    residual = residual or {}
+    A = curvefit.basis_matrix(ts, T, curvefit.TICKS)
+    fitted, err = {}, {}
+    order = [b for b in positions if b not in residual] + [b for b in positions if b in residual]
+    for bn in order:
+        C = curvefit.lsq(A, np.asarray(positions[bn], float))
+        if bn in residual:
+            C = C + err[residual[bn]]
+        q, sc, lo, dec = curvefit.quantize3(C)
+        err[bn] = C - dec
+        fitted[bn] = curvefit.d3k8_variant(m_d3k8, q, sc, lo, T)
+    e_tracks = []
+    for bname, parent, wpos, local in bones:
+        c = curvefit.fit_quats(ts, quats[bname], T, rot_spans) if bname in quats else None
+        tr = track(curves, bname, local, yaw=c)
+        if bname in fitted:
+            tr['PositionCurve'] = {'CurveData': fitted[bname]}
+        e_tracks.append(tr)
+    groups = [('Tree cut', [track(curves, 'Tree cut')]), (name, [track(curves, name)])] + \
+        [(m, [track(curves, m)]) for m in extra_models] + [(name + '_Eye', e_tracks)]
+    fn = name + '_Idle.gr2'
+    write_animation(os.path.join(out_dir, fn), name + '_Idle', T, groups)
+    return fn
