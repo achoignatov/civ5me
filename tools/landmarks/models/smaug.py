@@ -1491,28 +1491,52 @@ def build_crust(b):
 # rest on the still bone; sum w_i * move_i = d exactly (up to the 8-bit weights: ~0.01 units).
 ANIMATED = True
 LOOP = 10.0
-SPANS = 10
-BREATH = 1.25                        # in-game units: how far the top of his ribcage rises at the full breath
-BREATH_M = 2.2                       # how far each direction bone moves at the full breath
+SPANS = 120                          # the head's rotation curve: fine enough for the snort (0.1 s)
+# v10 (2026-11-29, the user: "the breath-in duration is good, the breath-out a little faster; increase the expansion
+# a little so it is more noticeable; flame and smoke from his mouth when exhaling, as if snoring; some small motion of
+# the head"): BREATH 1.25 -> 1.75, the breath out 4.3 -> 2.9 s, the head bone, the snore effects (SNORE below).
+BREATH = 1.75                        # in-game units: how far the top of his ribcage rises at the full breath
+BREATH_M = 3.2                       # how far each direction bone moves at the full breath
+EXHALE = (4.9, 2.9)                  # the breath out: start, length (s)
 _C = (0.0, 4.0, 18.0)                # the direction bones' rest position (his chest; only their moves matter)
-BONES = [('eyeroot', None, (0.0, 0.0, 0.0)), ('eyepivot', 'eyeroot', (0.0, 8.0, 26.0)),
-         ('brxp', 'eyeroot', _C), ('brxn', 'eyeroot', _C), ('bryp', 'eyeroot', _C), ('bryn', 'eyeroot', _C),
-         ('brz', 'eyeroot', _C)]
-MOTIONS = {'eyepivot': lambda t: (0.0, 0.0, 0.0)}
 
 
 def breath(t):
-    """0 (out) .. 1 (full) over the 10 s loop: a slow deep breath in (4.2 s), a moment held full, a longer breath out
-    that starts quicker and settles (4.3 s), a rest before the next; smooth (C1) everywhere, also across the loop."""
+    """0 (out) .. 1 (full) over the 10 s loop: a slow deep breath in (4.2 s), a moment held full, the breath out
+    (EXHALE: 2.9 s, quicker at first, then settling: the snore), a rest before the next; C1 everywhere, also across
+    the loop."""
     t %= LOOP
     if t < 4.2:
         return 0.5 - 0.5 * math.cos(math.pi * t / 4.2)
-    if t < 4.9:
+    if t < EXHALE[0]:
         return 1.0
-    if t < 9.2:
-        v = ((t - 4.9) / 4.3) ** 0.8
+    if t < EXHALE[0] + EXHALE[1]:
+        v = ((t - EXHALE[0]) / EXHALE[1]) ** 0.8
         return 1.0 - v * v * (3 - 2 * v)
     return 0.0
+
+
+def head_lift(t):
+    """Degrees the head is raised about the back of the skull: with the breath in, a little snort (a quick lift and
+    drop) as the snore starts, settling back on the gold."""
+    return 1.7 * breath(t) + 0.7 * g(((t % LOOP) - EXHALE[0] - 0.18), 0.13)
+
+
+def _head_motion(t):
+    """(pitch, roll, yaw) about the world axes for head_lift(t) about the head's own side axis (small angles)."""
+    a = head_frame().to_3x3().normalized().col[1].normalized()
+    th = -head_lift(t)                       # + about the side axis turns the snout down
+    return (th * a.x, th * a.y, th * a.z)
+
+
+_HM = head_frame()
+_SN = _HM @ Vector((22.5, 0.0, 0.0))      # the snout: the snore's effect bones
+BONES = [('eyeroot', None, (0.0, 0.0, 0.0)), ('eyepivot', 'eyeroot', (0.0, 8.0, 26.0)),
+         ('brxp', 'eyeroot', _C), ('brxn', 'eyeroot', _C), ('bryp', 'eyeroot', _C), ('bryn', 'eyeroot', _C),
+         ('brz', 'eyeroot', _C), ('head', 'eyeroot', tuple(_HM.to_translation())),
+         ('fxsmoke', 'head', tuple(_SN)), ('fxflame', 'head', tuple(_SN)), ('fxglow', 'head', tuple(_SN))]
+MOTIONS = {'eyepivot': lambda t: (0.0, 0.0, 0.0), 'head': _head_motion}
+EFFECT_BONES = [('fxglow', 'SMAUG_GLOW'), ('fxflame', 'SMAUG_FLAME'), ('fxsmoke', 'SMAUG_SMOKE')]
 
 
 POSITIONS = {'brxp': lambda t: (BREATH_M * breath(t), 0.0, 0.0), 'brxn': lambda t: (-BREATH_M * breath(t), 0.0, 0.0),
@@ -1541,18 +1565,225 @@ def breath_disp(q, fade):
 def weights(res, suffix):
     out = []
     for v in res.verts:
-        if suffix == 'head':          # still (a hair on brz: every mesh binds more than one bone, like Treebeard's)
-            out.append([('eyepivot', 0.97), ('brz', 0.03)])
+        if suffix == 'head':          # on the head bone (a hair on brz: every mesh binds more than one bone)
+            out.append([('head', 0.97), ('brz', 0.03)])
             continue
-        d = breath_disp(Vector(v[0]), FADE[suffix])
+        q = Vector(v[0])
+        d = breath_disp(q, FADE[suffix])
         ws = [(bn, c / BREATH_M) for bn, c in (('brxp', d.x), ('brxn', -d.x), ('bryp', d.y), ('bryn', -d.y),
                                                ('brz', d.z)) if c > 1e-4]
         tot = sum(w for _, w in ws)
         if tot > 1.0:
             ws = [(bn, w / tot) for bn, w in ws]
             tot = 1.0
+        if suffix == 'body' and tot == 0.0:       # the neck follows the head over its last few units
+            sn = nearest(q)[4]
+            wh = 1.0 - smooth(sn / 9.0)
+            if wh > 0.004:
+                out.append([('head', wh), ('eyepivot', 1.0 - wh)] if wh < 0.996 else [('head', 1.0)])
+                continue
         out.append([('eyepivot', 1.0 - tot)] + ws if tot < 1.0 else ws)
     return out
+
+
+# --------------------------------------------------------------------------- the snore (v10): glow, flame, smoke
+# Three model effects of animated cards (puffs.py, the machinery of Bag End's pipe puffs, proven in game) on bones at
+# his snout (children of the head bone, so they follow its motion), all on the 10 s loop of the breathing, fired from
+# the loop's start (lasting triggers, fScrollTime = LOOP) so they stay in step with the torso:
+#   * as the breath out begins (EXHALE[0]) the fire inside him shows: a warm glow flares round his nostrils;
+#   * short tongues of flame lick out of the nostrils, flickering, for under a second, and die back;
+#   * smoke follows, out of the nostrils and the front of his mouth: puffs pushed out by the breath (the first the
+#     furthest), then slowing, spreading, rising lazily and thinning away; a few faint wisps linger after the breath;
+#   * nothing during the breath in.
+# A card's WIDTH is its strength (additive: yaw = acos(width); 90 = edge-on = nothing), sizes are fixed (scale is never
+# animated), cards rest parked inside his snout, edge-on, whenever they are not in use. Not too much: he is asleep.
+def _snout_points():
+    M = _HM
+    out = {}
+    for sgn, key in ((1, 'nl'), (-1, 'nr')):
+        a = 0.45 if sgn > 0 else 2 * math.pi - 0.45
+        y, z, d, c, s_ = head_point(a, 22.1)
+        out[key] = M @ Vector((22.4, y * 1.05, z * 1.0))
+    out['mouth'] = M @ Vector((23.3, 0.0, -0.7))
+    out['in'] = M @ Vector((17.5, 0.0, 0.0))          # the parking place, inside the snout
+    out['X'] = M.to_3x3().normalized().col[0].normalized()
+    return out
+
+
+def _rel(q, k):
+    return ((q.x - _SN.x) * k, (q.y - _SN.y) * k, (q.z - _SN.z) * k)
+
+
+def _yaw(w):
+    return math.degrees(math.acos(max(0.0, min(1.0, w))))
+
+
+def _flick(t, seed):
+    """0.25..1: a flame's restless flicker (a few incommensurate quick waves)."""
+    r = random.Random(seed)
+    p = [r.uniform(0, 6.3) for _ in range(4)]
+    v = 0.62 + 0.22 * math.sin(2 * math.pi * 7.3 * t + p[0]) + 0.13 * math.sin(2 * math.pi * 11.9 * t + p[1]) + \
+        0.09 * math.sin(2 * math.pi * 17.7 * t + p[2]) + 0.06 * math.sin(2 * math.pi * 26.3 * t + p[3])
+    return max(0.25, min(1.0, v))
+
+
+def _env(t, t0, rise, hold, fall):
+    """0 -> 1 -> 0: up over `rise` s from t0, held, down over `fall` s."""
+    u = t - t0
+    if u <= 0 or u >= rise + hold + fall:
+        return 0.0
+    if u < rise:
+        return smooth(u / rise)
+    if u < rise + hold:
+        return 1.0
+    return 1.0 - smooth((u - rise - hold) / fall)
+
+
+SNORE_SMOKE = [('nl', 8), ('nr', 8), ('mouth', 5)]
+SNORE_PARK = 0.25
+
+
+def smoke_cards(k):
+    P = _snout_points()
+    X = P['X']
+    rng = random.Random(1941)
+    cards = []
+    t0 = EXHALE[0]
+    plan = []
+    for src, n in SNORE_SMOKE:
+        for c in range(n):
+            f = c / (n - 1)
+            tb = t0 + 0.32 + 1.55 * f ** 1.2 + rng.uniform(-0.06, 0.06)     # puffs all through the breath out
+            L = rng.uniform(2.1, 2.6)
+            hs = (1.25 + 1.85 * f) * (0.8 if src == 'mouth' else 1.0)           # the later puffs are bigger clouds
+            push = (4.6 - 2.4 * f) * rng.uniform(0.85, 1.15)                  # the first are blown furthest
+            plan.append((src, tb, L, hs, push, Vector((rng.uniform(-1, 1), rng.uniform(-1, 1),
+                                                       rng.uniform(-0.2, 0.9))).normalized(), 0.95))
+    # a few faint wisps linger, rising straight from the nostrils after the breath
+    for src, tb in (('nl', t0 + 2.4), ('nr', t0 + 2.7), ('nl', t0 + 3.0), ('nr', t0 + 3.2)):
+        plan.append((src, tb, 1.4, 0.6, 0.3, Vector((rng.uniform(-0.3, 0.3), 0.0, 1.0)).normalized(), 0.45))
+    for src, tb, L, hs, push, dirn, wmax in plan:
+        assert tb + L + SNORE_PARK < LOOP - 0.05, (tb, L)
+        base = P[src]
+
+        def path(u, base=base, push=push, dirn=dirn):
+            fwd = push * (1.0 - math.exp(-u / 0.5))                  # pushed out by the breath, slowing
+            rise = 0.5 * u + 0.45 * u * u                            # warm: rising, faster as it goes
+            spread = 0.3 + 1.0 * math.sqrt(u)
+            q = base + X * fwd + dirn * spread + Vector((0.55 * u, -0.25, rise))      # a breath of air to the east
+            return q
+
+        def fn(t, tb=tb, L=L, path=path):
+            u = t - tb
+            if u < -SNORE_PARK or u > L + SNORE_PARK:
+                return _rel(P['in'], k)
+            return _rel(path(min(max(u, 0.0), L)), k)
+
+        def yaw_fn(t, tb=tb, L=L, wmax=wmax):
+            u = t - tb
+            if u <= 0.0 or u >= L:
+                return 90.0
+            # round puffs most of their life (a narrowed card is a stripe), thinning away quickly at the end
+            w = min(1.0, u / 0.35) ** 0.7 * (1.0 - (u / L) ** 3) ** 0.8 * (1.0 - 0.25 * u / L)
+            return _yaw(w * wmax)
+        cards.append((hs * k, fn, yaw_fn))
+    return cards
+
+
+def flame_cards(k):
+    """Short tongues of flame licking out of the nostrils as the breath out begins, flickering, dying back within a
+    second. Each card is a tongue painted from its base (left) to its tip (right, curling up); its width is its
+    length, so its centre moves to keep the base at the nostril."""
+    P = _snout_points()
+    cards = []
+    t0 = EXHALE[0]
+    for src, sd in (('nl', 11), ('nr', 23)):
+        base0 = P[src]
+        for j, (hs, dz, lag) in enumerate(((2.3, 0.0, 0.0), (1.8, 0.35, 0.07), (1.35, -0.3, 0.13))):
+            seed = sd + 7 * j
+
+            def width(t, lag=lag, seed=seed):
+                e = _env(t, t0 + 0.05 + lag, 0.18, 0.3, 0.45)
+                return e * _flick(t, seed)
+
+            def fn(t, hs=hs, dz=dz, width=width, base0=base0, j=j):
+                w = width(t)
+                if _env(t, t0 - 0.15, 0.01, 1.3, 0.01) == 0.0:
+                    return _rel(P['in'], k)
+                return _rel(base0 + Vector((hs * w, -0.35 - 0.05 * j, dz + 0.15 * w)), k)
+
+            def yaw_fn(t, width=width):
+                return _yaw(width(t))
+            cards.append((hs * k, fn, yaw_fn))
+    return cards
+
+
+def glow_cards(k):
+    """The fire inside him lighting his nostrils as the breath out begins: two soft warm layers in front of the
+    snout, flaring and fading with a flicker."""
+    P = _snout_points()
+    mid = (P['nl'] + P['nr']) / 2 + Vector((0.0, -0.9, 0.2))
+    t0 = EXHALE[0]
+    cards = []
+    for hs, seed, fall in ((3.6, 5, 1.6), (1.9, 9, 1.0)):
+        def width(t, seed=seed, fall=fall):
+            return _env(t, t0 - 0.05, 0.3, 0.35, fall) * (0.75 + 0.25 * _flick(t, seed))
+
+        def fn(t, width=width):
+            return _rel(mid if width(t) > 0.0 or _env(t, t0 - 0.3, 0.01, 2.6, 0.01) > 0 else P['in'], k)
+
+        def yaw_fn(t, width=width):
+            return _yaw(width(t) * 0.95)
+        cards.append((hs * k, fn, yaw_fn))
+    return cards
+
+
+def flame_texture(path, px=256):
+    """A tongue of flame lying on its side: the base at the left (white-yellow core), licking to the right and curling
+    up to a ragged red tip; the shape in the alpha (additive)."""
+    import numpy as np
+    import dds
+    rng = np.random.default_rng(13)
+    yy, xx = np.mgrid[0:px, 0:px].astype(np.float32)
+    x, y = (xx + 0.5) / px, (yy + 0.5) / px                     # y down
+    s = np.clip((x - 0.06) / 0.88, 0.0, 1.0)
+    noise = np.zeros((px, px), np.float32)
+    for oc, amp in ((6, 0.5), (12, 0.3), (24, 0.2)):
+        gn = rng.random((oc + 1, oc + 1)).astype(np.float32)
+        gi = np.kron(gn, np.ones((px // oc + 1, px // oc + 1), np.float32))[:px, :px]
+        kk = max(1, px // oc // 2)
+        ker = np.ones(kk) / kk
+        gi = np.apply_along_axis(lambda m: np.convolve(m, ker, mode='same'), 0, gi)
+        gi = np.apply_along_axis(lambda m: np.convolve(m, ker, mode='same'), 1, gi)
+        noise += amp * gi
+    noise = (noise - noise.min()) / (np.ptp(noise) + 1e-6) - 0.5
+    yc = 0.6 - 0.26 * s ** 1.8 + 0.07 * noise * s                   # the centre line, curling up
+    th = 0.17 * (1.0 - s) ** 0.65 * np.clip(s / 0.07, 0.0, 1.0) ** 0.5 + 0.015
+    d = np.abs(y - yc) / th
+    inside = np.clip(1.0 - d, 0.0, 1.0) ** 1.1 * (x > 0.04) * (1.0 - s) ** 0.35
+    inside *= np.clip(1.0 + 0.6 * noise, 0.3, 1.3)
+    hot = np.clip(1.0 - d * 1.6, 0.0, 1.0) * np.clip(1.0 - s * 1.7, 0.0, 1.0)
+    c_core, c_mid, c_tip = np.array((255, 236, 176)), np.array((255, 150, 46)), np.array((205, 62, 18))
+    col = c_mid[None, None] * (1 - s[..., None]) + c_tip[None, None] * s[..., None]
+    col = col * (1 - hot[..., None]) + c_core[None, None] * hot[..., None]
+    a = np.clip(inside * 0.9, 0.0, 1.0)
+    a *= np.clip(np.minimum(np.minimum(x, 1 - x), np.minimum(y, 1 - y)) / 0.04, 0, 1)    # nothing at the card's edge
+    img = np.zeros((px, px, 4), np.float32)
+    img[..., :3] = col
+    img[..., 3] = 255 * a
+    dds.write_dxt3(path, np.clip(img, 0, 255).astype(np.uint8))
+
+
+def model_effects(out_dir, k):
+    """The snore's three model effects (build_models.build_skins)."""
+    import puffs
+    files = puffs.write(out_dir, 'MEC_SmaugGlow', glow_cards(k), LOOP,
+                        tex_fn=lambda p: puffs.glow_texture(p, color=(255, 120, 40), core=(255, 196, 120),
+                                                            strength=0.5), yaw_spans=1200)
+    files += puffs.write(out_dir, 'MEC_SmaugFlame', flame_cards(k), LOOP, tex_fn=flame_texture, yaw_spans=1200)
+    files += puffs.write(out_dir, 'MEC_SmaugSmoke', smoke_cards(k), LOOP,
+                         tex_args=dict(color=(178, 172, 164), strength=0.5), yaw_spans=1200)
+    return files
 
 
 DRAGON_PARTS = [                     # v2's skinned meshes (kept for the record; the hoard is static since v3)

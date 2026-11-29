@@ -166,8 +166,17 @@ def build_skins(lm, mod, do_preview=True):
     verify_motions(os.path.join(OUT, idle), name, bone_list, mod.MOTIONS, mod.LOOP)
     if positions:
         verify_positions(os.path.join(OUT, idle), name, bone_list, positions, mod.LOOP)
+    eff = getattr(mod, 'EFFECT_BONES', [])      # (bone, effect key): lasting effects from the loop's start
+    trig = None
+    if eff:                                     # Smaug's snore (2026-11-29): model effects on bones of the skin
+        from landmarks import EFFECTS
+        trig = 'FX_Triggers_%s.ftsxml' % name
+        lmodel.write_triggers(os.path.join(OUT, trig), [(bn, EFFECTS[key]['name']) for bn, key in eff],
+                              max(10.0, mod.LOOP))
+        files += [trig] + mod.model_effects(OUT, k)
     lmodel.write_fxsxml(os.path.join(OUT, name + '.fxsxml'), name + '.gr2', tex, animation=idle,
-                        decision_tree=lmodel.ANIMATED_DT)
+                        triggers_file=trig, trigger_model=name + '_Eye' if trig else None,
+                        bones=[bn for bn, _ in eff], decision_tree=lmodel.ANIMATED_DT)
     files += [idle, name + '.fxsxml']
     for f_ in files:
         assert os.path.exists(os.path.join(OUT, f_)), f_

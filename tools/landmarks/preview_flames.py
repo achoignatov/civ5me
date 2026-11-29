@@ -120,7 +120,7 @@ def main():
 
     def opt(k, d):
         return argv[argv.index(k) + 1] if k in argv else d
-    vals = {opt(k, None) for k in ('--frames', '--fps', '--view', '--scale', '--size')}
+    vals = {opt(k, None) for k in ('--frames', '--fps', '--view', '--scale', '--size', '--cam', '--t0')}
     name = [a for a in argv if not a.startswith('--') and a not in vals][0]
     scale = float(opt('--scale', 0.25))
     nfr = int(opt('--frames', 12))
@@ -256,8 +256,14 @@ def main():
     sc.view_settings.view_transform = 'Standard'
     views = {'game': ((0.0, -205.0, 255.0), (0.0, -6.0, 32.0), 36), 'head': ((0.0, -88.0, 128.0), (0.0, -20.0, 76.0), 38)}
     which = ['game', 'head'] if opt('--view', 'both') == 'both' else [opt('--view', 'both')]
+    if opt('--cam', None):      # custom views "x,y,z,tx,ty,tz,lens;..." in in-game units (cam0, cam1, ...)
+        which = []
+        for i, c in enumerate(opt('--cam', None).split(';')):
+            v = [float(x) for x in c.split(',')]
+            views['cam%d' % i] = (tuple(v[0:3]), tuple(v[3:6]), v[6])
+            which.append('cam%d' % i)
     T = max([eff.T for _, eff in effects] + [1.0])
-    times = [i / fps for i in range(nfr)]
+    times = [float(opt('--t0', 0.0)) + i / fps for i in range(nfr)]
     gif_dir = os.path.join(os.path.dirname(PREVIEW), 'gif')
     os.makedirs(os.path.join(gif_dir, 'frames'), exist_ok=True)
     frames = {v: [] for v in which}

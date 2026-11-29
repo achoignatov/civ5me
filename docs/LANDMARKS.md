@@ -352,6 +352,16 @@ are `TimedTrigger` files on bones listed in `BoneUsage` (as the stock gold mine 
   - *Pose:* `ROLL` 0 (v4-v8: 75, belly to the camera); each part leans with the heap's sideways slope (`SLOPE_ROLL`
     0.2 rad at most; 0.45 made him look half on his side again); both hind legs sprawled like a resting crocodile's.
   - `clay_preview.py` now renders `SKIN_PARTS`/`STATIC_PARTS` too, and takes custom views in `CLAY_VIEWS`.
+- ***Smaug v10 (2026-11-29): the snore*** (v9 drew and breathed in game: "I really like the result"): breath out
+  2.9 s (was 4.3), `BREATH` 1.75 (was 1.25); a `head` ROTATION bone (pivot at the back of the skull; the neck's last
+  9 % blends onto it) lifts the head 1.7 degrees with the breath in, with a quick snort as the breath out starts;
+  three model effects of puffs.py cards on bones at the snout (children of `head`), lasting triggers from the loop's
+  start and `fScrollTime` 10 = the breathing's loop, so they stay in step: `MEC_SmaugGlow` (the fire inside lighting
+  the nostrils), `MEC_SmaugFlame` (flickering tongues painted lying on their side, `smaug.flame_texture`; the card's
+  width = the tongue's length, its centre moved to keep the base at the nostril), `MEC_SmaugSmoke` (puffs blown out by
+  the breath, slowing, spreading, rising; ROUND most of their life and thinning quickly at the end: a card narrowed
+  slowly reads as a vertical stripe). `build_skins` now writes triggers and effects for a module's `EFFECT_BONES` +
+  `model_effects`; `preview_flames.py` takes `--cam` and `--t0` (it renders these effects from the written files).
 
 - ***`fScrollTime` is a model effect's loop length*** (found 2026-11-26 from the user's video `screenshots/flame2.mp4`:
   the Balrog's fire surged for 0.2 s exactly once a second, every set in sync). The game restarts a model effect every
@@ -420,7 +430,7 @@ for the houses round the tile centre, or let the landmark rise from a crag or wa
 | Easterlings | Rhûn (`MEC_RHUN`) | draft `easterlings.py` | To build |
 | Southrons | Harad (`MEC_HARAD`) | draft `southrons.py` | To build |
 | Umbar | Umbar (`MEC_UMBAR`) | draft `umbar.py` | To build |
-| (city-state) Smaug's Lair | Smaug's Lair (`TXT_KEY_CITYSTATE_MECS_SMAUGS_LAIR`, minor `MINOR_CIV_MECS_SMAUGS_LAIR`) | `smaug.py`, `Scale` 0.25, spills into the 6 neighbours | v1 and v2: the spills drew, the skinned model never did; v3 (the gold alone, one static mesh) drew, "PERFECT"; v4-v8 static dragon approved; **v9 (belly-down, bat-wing skins, breathing skinned dragon) installed** 2026-11-29, awaiting test |
+| (city-state) Smaug's Lair | Smaug's Lair (`TXT_KEY_CITYSTATE_MECS_SMAUGS_LAIR`, minor `MINOR_CIV_MECS_SMAUGS_LAIR`) | `smaug.py`, `Scale` 0.25, spills into the 6 neighbours | v1 and v2: the spills drew, the skinned model never did; v3 (the gold alone, one static mesh) drew, "PERFECT"; v4-v8 static dragon approved; v9 (belly-down, bat-wing skins, breathing skinned dragon) drew and liked in game; **v10 (faster breath out, stronger swell, head motion, snore glow/flame/smoke) installed** 2026-11-29, awaiting test |
 | (city-state) Entwood | Entwood (`TXT_KEY_CITYSTATE_MECS_ENTWOOD`, minor `MINOR_CIV_MECS_ENTWOOD`) | `treebeard.py`, `Scale` 0.25, fits its hex | v1 size and sway approved; **v2 (detail) installed** 2026-11-25, awaiting test |
 
 The drafts in `tools/capitals/models/` are first-generation, low-detail scripts for the old pipeline: use them for
