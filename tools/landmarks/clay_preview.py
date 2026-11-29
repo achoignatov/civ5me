@@ -25,6 +25,7 @@ fns = [('main', lambda b: mod.build(b, eye=False))]
 if hasattr(mod, 'build_eye'):
     fns.append(('eye', mod.build_eye))
 fns += [(s, f) for s, f, _ in getattr(mod, 'EXTRA_STATICS', ())]
+fns += [(s, f) for s, f, _ in list(getattr(mod, 'SKIN_PARTS', ())) + list(getattr(mod, 'STATIC_PARTS', ()))[1:]]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 objs = []
 for name, fn in fns:
@@ -52,6 +53,14 @@ for name, fn in fns:
             lin = (0.09, 0.08, 0.075)
         bs.inputs['Base Color'].default_value = lin + (1,)
         bs.inputs['Roughness'].default_value = 0.6
+        if os.environ.get('CLAY_BACKRED'):      # back faces bright red (the game culls them), as in the bake preview
+            nt_ = m.node_tree
+            geo = nt_.nodes.new('ShaderNodeNewGeometry')
+            mix = nt_.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'
+            nt_.links.new(geo.outputs['Backfacing'], mix.inputs['Factor'])
+            mix.inputs['A'].default_value = lin + (1,)
+            mix.inputs['B'].default_value = (1, 0, 0, 1)
+            nt_.links.new(mix.outputs['Result'], bs.inputs['Base Color'])
         me.materials.append(m)
     me.polygons.foreach_set('material_index', b.fmat)
     me.polygons.foreach_set('use_smooth', [True] * len(b.faces))
@@ -83,7 +92,8 @@ sc.view_settings.view_transform = 'Standard'
 if sc.render.engine == 'CYCLES':
     sc.cycles.samples = 16
 os.makedirs(out, exist_ok=True)
-for i, (loc, tgt, lens) in enumerate(getattr(mod, 'PREVIEW', [])):
+views = eval(os.environ['CLAY_VIEWS']) if os.environ.get('CLAY_VIEWS') else getattr(mod, 'PREVIEW', [])   # custom views
+for i, (loc, tgt, lens) in enumerate(views):
     cam = bpy.data.objects.new('cam%d' % i, bpy.data.cameras.new('cam%d' % i))
     cam.data.lens = lens
     cam.data.clip_end = 2000

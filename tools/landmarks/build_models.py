@@ -161,8 +161,11 @@ def build_skins(lm, mod, do_preview=True):
     size, bone_list = lmodel.write_building(
         OUT, name, dict(verts=_model_units(static.verts, k), tris=static.tris, diffuse=sdn, sref=ssn),
         skins=dict(bones=bones, parts=parts))
-    idle, cvals = lmodel.write_idle_tracks(OUT, name, bone_list, mod.MOTIONS, mod.LOOP, mod.SPANS)
+    positions = {bn: (lambda t, fn=fn: tuple(c * k for c in fn(t))) for bn, fn in getattr(mod, 'POSITIONS', {}).items()}
+    idle, cvals = lmodel.write_idle_tracks(OUT, name, bone_list, mod.MOTIONS, mod.LOOP, mod.SPANS, positions)
     verify_motions(os.path.join(OUT, idle), name, bone_list, mod.MOTIONS, mod.LOOP)
+    if positions:
+        verify_positions(os.path.join(OUT, idle), name, bone_list, positions, mod.LOOP)
     lmodel.write_fxsxml(os.path.join(OUT, name + '.fxsxml'), name + '.gr2', tex, animation=idle,
                         decision_tree=lmodel.ANIMATED_DT)
     files += [idle, name + '.fxsxml']
@@ -216,6 +219,28 @@ def verify_motions(path, name, bones, motions, T):
     assert worst < 0.25, 'motion curves off by %.2f degrees' % worst
     print('  animation check: %d tracks, %d moving, worst error %.3f deg over the %.0f s loop' % (
         len(tracks), len(motions), worst, T))
+
+
+def verify_positions(path, name, bones, positions, T):
+    """Read the written position curves back (D3K8uC8u, decoded with puffs.evaluate): each moving bone follows rest
+    offset + positions[bone](t) within 2 % of its travel."""
+    import puffs
+    r = gr2.read(path).root()
+    tg = [tg for tg in r['TrackGroups'] if tg['Name'] == name + '_Eye'][0]
+    tracks = {t['Name']: t for t in tg['TransformTracks']}
+    local = {b[0]: b[3] for b in bones}
+    worst, travel = 0.0, 0.0
+    for bn, fn in positions.items():
+        v = tracks[bn]['PositionCurve']['CurveData'].value
+        for i in range(201):
+            t = T * i / 200
+            got = puffs.evaluate(v, T, t)
+            want = [local[bn][j] + d for j, d in enumerate(fn(t))]
+            worst = max(worst, max(abs(a - b_) for a, b_ in zip(got, want)))
+            travel = max(travel, max(abs(d) for d in fn(t)))
+    assert worst < 0.02 * travel + 1e-3, 'position curves off by %.3f (travel %.3f)' % (worst, travel)
+    print('  position check: %d moving bones, travel %.2f file units, worst error %.4f' % (len(positions), travel,
+                                                                                            worst))
 
 
 def build_statics(lm, mod, do_preview=True):

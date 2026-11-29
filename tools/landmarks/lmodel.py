@@ -285,12 +285,28 @@ def _skinned_model(tc_model, bone_proto, b_tmpl, ename, skins):
     return e_model, parts, bones_out
 
 
-def write_idle_tracks(out_dir, name, bones, motions, T, spans):
+def write_idle_tracks(out_dir, name, bones, motions, T, spans, positions=None):
     """Idle animation for a skins= model: every bone of '<name>_Eye' keeps its rest offset; the bones in motions
-    turn by motions[bone](t) = (pitch, roll, yaw) degrees (granim.rot_curve_value). Returns (file name, curves)."""
+    turn by motions[bone](t) = (pitch, roll, yaw) degrees (granim.rot_curve_value). Returns (file name, curves).
+    positions = {bone: fn(t) -> (dx, dy, dz) in FILE units}: that bone's position MOVES by fn(t) from its rest offset,
+    on a D3K8uC8u curve (the stock oil rig's format, proven in game on Bag End's puffs; Smaug's breathing)."""
     curves = Curves(gr2.read(ANIM_TEMPLATE).root())
     cvals = {bn: granim.rot_curve_value(fn, T, spans) for bn, fn in motions.items()}
     e_tracks = [track(curves, bname, local, yaw=cvals.get(bname)) for bname, parent, wpos, local in bones]
+    if positions:
+        import puffs
+        oil = gr2.read(puffs.OIL_ANIM).root()
+        m_d3k8 = [t for t in oil['TrackGroups'][0]['TransformTracks'] if t['Name'] == 'Point01'][0][
+            'PositionCurve']['CurveData'].members
+        ts = puffs.greville(T)
+        local_of = {bname: local for bname, parent, wpos, local in bones}
+        for tr in e_tracks:
+            fn = positions.get(tr['Name'])
+            if fn is None:
+                continue
+            lo = local_of[tr['Name']]
+            tr['PositionCurve'] = {'CurveData': puffs._curve_d3k8(
+                m_d3k8, [tuple(lo[i] + d for i, d in enumerate(fn(t))) for t in ts], T)}
     groups = [('Tree cut', [track(curves, 'Tree cut')]), (name, [track(curves, name)]), (name + '_Eye', e_tracks)]
     fn = name + '_Idle.gr2'
     write_animation(os.path.join(out_dir, fn), name + '_Idle', T, groups)

@@ -327,6 +327,32 @@ are `TimedTrigger` files on bones listed in `BoneUsage` (as the stock gold mine 
   roofs needs `snow` flatness ~0.8 (0.35 turned every roof white: "sugar cubes"), small towers get simple slit windows
   (a pointed-arch panel costs ~100 vertices after the bake).
 
+- ***Smaug v9 (2026-11-29): belly-down, bat-wing skins, BREATHING*** (untested in game until the user's test):
+  - *Breathing as an expansion field:* skinning only blends bone transforms, so a smooth outward swelling of the
+    ribcage is built from FIVE TRANSLATION BONES, one per world direction (`brxp`, `brxn`, `bryp`, `bryn`, `brz`), each
+    moving `BREATH_M` at the full breath on a D3K8uC8u position curve (`lmodel.write_idle_tracks(positions=)`, a
+    module's `POSITIONS`; read back by `build_models.verify_positions`; `render_gif`/`preview_lean` decode it). A vertex
+    that should move by d gets `|d.x| / M` on the x bone of d.x's sign (and so on), the rest on the still bone: the
+    blend gives d exactly (to the 8-bit weights, ~0.01 units). d = the hide's outward direction (up on the back, out
+    on the flanks, the belly only sideways) x `BREATH` (1.25 units) x a ramp along him (0 at the neck root, full over
+    the ribcage, 0 behind the hips) x a fade with the distance off the hide (spikes and the folded wing ride along;
+    the feet and the far parts of the spread wing stay on the coins). `smaug.breath(t)`: 4.2 s in, 0.7 s held,
+    4.3 s out (quicker at first), a rest; 10 s loop, C1 everywhere.
+  - *Layout:* the gold is the static model, the dragon ONE skinned model of four meshes (body, head, limbs, left wing)
+    exactly like Treebeard's (proven), every mesh binding several bones (the head a 3 % hair on `brz`: the failed
+    Smaug v2 meshes each bound one bone only, unlike Treebeard's). `smaug.ANIMATED = False` rebuilds the all-static v8
+    layout if the skinned dragon does not draw.
+  - *Bat wings as one skin* (`smaug.Skin`): membrane panels between edge-sample lists that share their edge vertices
+    exactly (merged by position), the bones raised as RIDGES out of the skin along the merged mesh's normals (rounded
+    top, soft fillet; no tubes on top, no ball joints), the bone faces in a hide colour (`wingbone`), a hem down round
+    the free edges, veins half sunk. `push_out` keeps everything out of his body (the section with its `BULGES`:
+    shoulder and thigh muscles that are part of the hide), so the membrane's root hugs his flank before it leaves it;
+    the left wing's root runs on along the thigh to the knee as a bat's does. The right wing is folded as a bat folds
+    it (humerus back, elbow raised over the back, forearm forward, fingers folded back along the flank in pleats).
+  - *Pose:* `ROLL` 0 (v4-v8: 75, belly to the camera); each part leans with the heap's sideways slope (`SLOPE_ROLL`
+    0.2 rad at most; 0.45 made him look half on his side again); both hind legs sprawled like a resting crocodile's.
+  - `clay_preview.py` now renders `SKIN_PARTS`/`STATIC_PARTS` too, and takes custom views in `CLAY_VIEWS`.
+
 - ***`fScrollTime` is a model effect's loop length*** (found 2026-11-26 from the user's video `screenshots/flame2.mp4`:
   the Balrog's fire surged for 0.2 s exactly once a second, every set in sync). The game restarts a model effect every
   `fScrollTime` seconds (`VisEffectModelArtInfo`; the stock XCOM trooper effects use their animations' lengths,
@@ -394,7 +420,7 @@ for the houses round the tile centre, or let the landmark rise from a crag or wa
 | Easterlings | Rhûn (`MEC_RHUN`) | draft `easterlings.py` | To build |
 | Southrons | Harad (`MEC_HARAD`) | draft `southrons.py` | To build |
 | Umbar | Umbar (`MEC_UMBAR`) | draft `umbar.py` | To build |
-| (city-state) Smaug's Lair | Smaug's Lair (`TXT_KEY_CITYSTATE_MECS_SMAUGS_LAIR`, minor `MINOR_CIV_MECS_SMAUGS_LAIR`) | `smaug.py`, `Scale` 0.25, spills into the 6 neighbours | v1 and v2: the spills drew, the skinned model never did; v3 (the gold alone, one static mesh) drew, "PERFECT"; **v4: Smaug as four more static models, installed** 2026-11-26, awaiting test |
+| (city-state) Smaug's Lair | Smaug's Lair (`TXT_KEY_CITYSTATE_MECS_SMAUGS_LAIR`, minor `MINOR_CIV_MECS_SMAUGS_LAIR`) | `smaug.py`, `Scale` 0.25, spills into the 6 neighbours | v1 and v2: the spills drew, the skinned model never did; v3 (the gold alone, one static mesh) drew, "PERFECT"; v4-v8 static dragon approved; **v9 (belly-down, bat-wing skins, breathing skinned dragon) installed** 2026-11-29, awaiting test |
 | (city-state) Entwood | Entwood (`TXT_KEY_CITYSTATE_MECS_ENTWOOD`, minor `MINOR_CIV_MECS_ENTWOOD`) | `treebeard.py`, `Scale` 0.25, fits its hex | v1 size and sway approved; **v2 (detail) installed** 2026-11-25, awaiting test |
 
 The drafts in `tools/capitals/models/` are first-generation, low-detail scripts for the old pipeline: use them for

@@ -108,6 +108,9 @@ def curve_value(curve, t, kind):
         return tuple(val['Controls'])
     if name.endswith('D4nK16uC15u'):
         return granim.sample_quat_curve(val, t)
+    if name.endswith('D3K8uC8u'):
+        import puffs
+        return tuple(puffs.evaluate(val, None, t))
     raise NotImplementedError('curve format %s (add it to render_gif.curve_value)' % name)
 
 

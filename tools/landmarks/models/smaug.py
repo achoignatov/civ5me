@@ -35,10 +35,7 @@ from treebeard import ellipsoid, ring_grid, keyed, g, resample, frames, thick_sh
 
 BAKE = True
 BAKE_PX = 2048
-EYE_AO = 16
 HEX = 33.6
-LOOP = 10.0
-SPANS = 10
 
 ROWS, NV = 8, 32                     # the scale sheet: rows per tile along the body, scales round it
 LIMB_V = (0.04, 0.36)                # limbs use the spine-to-flank part of the sheet (no belly plates)
@@ -92,7 +89,10 @@ SPINE_XY = [(-12.0, -21.0), (-20.0, -16.0), (-24.0, -7.0), (-20.0, 1.0), (-12.0,
 # (fraction of the length from the head, half-width, half-height)
 SECT = [(0.0, 3.4, 3.5), (15.0, 4.2, 4.3), (30.0, 6.2, 5.8), (38.0, 8.4, 7.4), (50.0, 9.0, 7.8), (62.0, 7.6, 6.8),
         (70.0, 5.6, 5.0), (84.0, 3.2, 3.0), (94.0, 1.7, 1.6), (100.0, 0.4, 0.4)]
-ROLL = 75.0                          # degrees the trunk is turned on its side (the belly towards the camera)
+# v9 (2026-11-29, the user: "he must be sleeping on his belly"): ROLL 0, he lies on his belly; each part of him
+# leans with the slope of the gold under it (SLOPE_ROLL), as a body resting on a heap does.
+ROLL = 0.0                           # degrees the trunk is turned on its side (v4-v8: 75, the belly to the camera)
+SLOPE_ROLL = 0.2                     # the most (radians) he leans with the heap's sideways slope
 SINK = 0.5                           # how deep he lies in the coins (fraction of his height below the spine)
 _SPINE = {}
 
@@ -128,12 +128,22 @@ def spine():
         out.append((p, sn))
         s += step
     pts = []
+    tans, slopes = [], []
     for j, (p, sn) in enumerate(out):
         a, c = out[max(0, j - 2)][0], out[min(len(out) - 1, j + 2)][0]
         t = (c - a).normalized()
         side = t.cross(Vector((0.0, 0.0, 1.0))).normalized()
+        rw, rh = keyed(SECT, sn)
+        e = max(1.5, rw * 0.8)                          # the heap's sideways slope under his belly
+        ql, qr = p + side * e, p - side * e
+        slopes.append((max(height(ql.x, ql.y), 0.0) - max(height(qr.x, qr.y), 0.0)) / (2 * e))
+        tans.append((t, side))
+    K = 8                                               # smoothed along him (a body, not every coin)
+    for j, (p, sn) in enumerate(out):
+        t, side = tans[j]
+        win = slopes[max(0, j - K):j + K + 1]
+        f = max(-SLOPE_ROLL, min(SLOPE_ROLL, math.atan(sum(win) / len(win)))) + roll_at(sn)
         up = side.cross(t).normalized()
-        f = roll_at(sn)
         side, up = side * math.cos(f) + up * math.sin(f), up * math.cos(f) - side * math.sin(f)
         pts.append((p, t, side, up, sn))
     _SPINE['pts'] = pts
@@ -148,14 +158,93 @@ def at_s(sn):
 
 
 def section(th, sn):
-    """(lateral, vertical) of the body's cross-section at angle th (0 = the spine's top, pi = the belly): rounder
-    above, flatter below (he lies on his belly), a ridge along the spine."""
+    """(lateral, vertical) of the body's cross-section at angle th (0 = the spine's top, pi/2 = his left = +side,
+    pi = the belly): rounder above, the belly flat on the gold and the flanks sagging out a little over it (a heavy
+    body lying down), a ridge along the spine."""
     rw, rh = keyed(SECT, sn)
     c, s_ = math.cos(th), math.sin(th)
-    z = rh * (abs(c) ** 0.85) * (1 if c >= 0 else -0.72)
-    y = rw * math.copysign(abs(s_) ** 0.85, s_)
+    z = rh * (abs(c) ** 0.85) * (1 if c >= 0 else -0.62)
+    y = rw * math.copysign(abs(s_) ** 0.85, s_) * (1.0 + 0.11 * math.sin(math.pi * max(0.0, -c)))
     ridge = 0.12 * rh * math.exp(-(th if th < math.pi else 2 * math.pi - th) ** 2 / 0.03)
     return y, z + ridge
+
+
+# the muscles under the hide where the wings and the hind legs join him: (s, th, sigma s, sigma th, height)
+BULGES = [(29.5, 1.42, 3.8, 0.5, 2.3),                # the left wing's shoulder (front of the chest, his left)
+          (31.0, 2 * math.pi - 1.2, 3.8, 0.5, 2.0),   # the right wing's shoulder
+          (61.0, 1.8, 4.2, 0.5, 1.9),                 # the thighs
+          (61.0, 2 * math.pi - 1.8, 4.2, 0.5, 1.9)]
+
+
+def bulge(th, sn):
+    d = 0.0
+    for s0, t0, ss, st, hh in BULGES:
+        da = (th - t0 + math.pi) % (2 * math.pi) - math.pi
+        d += hh * g(sn - s0, ss) * g(da, st)
+    return d
+
+
+def surf(sn, th, out=0.0):
+    """The point of his hide at (s, th) (bulges included) moved `out` along the outward direction, and that
+    direction."""
+    p, t, side, up, s2 = at_s(sn)
+    y, z = section(th, s2)
+    rd = side * y + up * z
+    n = rd.normalized()
+    return p + rd + n * (bulge(th, s2) + out), n
+
+
+_RT = {}
+_SPA = {}
+
+
+def _spine_arr():
+    if not _SPA:
+        import numpy as np
+        _SPA['P'] = np.array([tuple(q[0]) for q in spine()])
+    return _SPA['P']
+
+
+def nearest(q):
+    import numpy as np
+    P = _spine_arr()
+    i = int(np.argmin(((P - np.array(tuple(q))) ** 2).sum(1)))
+    return spine()[i]
+
+
+def surface_r(sn, phi):
+    """The body's radius (bulges included) at polar angle phi round the spine (0 = up, pi/2 = +side)."""
+    import numpy as np
+    key = round(sn * 2.0) / 2.0
+    tab = _RT.get(key)
+    if tab is None:
+        ths = np.linspace(0.0, 2 * math.pi, 241)[:-1]
+        ys, zs = zip(*[section(th, key) for th in ths])
+        ys, zs = np.array(ys), np.array(zs)
+        r = np.hypot(ys, zs) + np.array([bulge(th, key) for th in ths])
+        ph = np.arctan2(ys, zs) % (2 * math.pi)
+        o = np.argsort(ph)
+        tab = _RT[key] = (ph[o], r[o])
+    return float(np.interp(phi % (2 * math.pi), tab[0], tab[1], period=2 * math.pi))
+
+
+def body_local(q):
+    """(spine point, t, side, up, s, phi, distance outside the hide) of a point q."""
+    p, t, side, up, sn = nearest(q)
+    d = Vector(q) - p
+    y, z = d.dot(side), d.dot(up)
+    phi = math.atan2(y, z)
+    return p, t, side, up, sn, phi, math.hypot(y, z) - surface_r(sn, phi)
+
+
+def push_out(q, clear=0.0):
+    """q moved out of his body (radially from the spine) to `clear` above the hide, if it was closer."""
+    q = Vector(q)
+    p, t, side, up, sn, phi, dist = body_local(q)
+    if sn < 4.0 or sn > 96.0 or dist >= clear:
+        return q
+    rs = surface_r(sn, phi) + clear
+    return p + t * (q - p).dot(t) + (side * math.sin(phi) + up * math.cos(phi)) * rs
 
 
 def loft_param(b, mat, rows, frames_, nv_scales=NV, closed_top=None, v0=0.0, v1=1.0):
@@ -595,7 +684,8 @@ def build_body(b):
         for j in range(n):
             th = 2 * math.pi * j / n
             y, z = section(th, sn)
-            row.append(tuple(p + side * y + up * z))
+            rd = side * y + up * z
+            row.append(tuple(p + rd + rd.normalized() * bulge(th, sn)))
         rows.append(row)
         centres.append(tuple(p))
     loft_param(b, 'scales', rows, centres)
@@ -789,7 +879,14 @@ def build_head(b):
                  tip=True)
 
 
-# --------------------------------------------------------------------------- Smaug: wings, legs, spikes (mesh 6)
+# --------------------------------------------------------------------------- Smaug: legs, spikes, right wing (mesh 6)
+# v9 (2026-11-29, the user: "the wings ... don't blend very well with the rest of the model. I would like them to have
+# more bat-like features ... and be properly attached to the dragon body"): each wing is now ONE SKIN. The membrane
+# panels (propatagium in front of the arm, the panels between the fingers, the plagiopatagium from the last finger
+# back to his flank) share their edge vertices exactly, the bones are RIDGES raised out of that skin (the membrane
+# runs over them like a bat's, no tubes laid on top, no ball joints), the arm grows out of a shoulder muscle that is
+# part of his hide (BULGES) and the membrane's root lies along his flank, hugging the body (push_out) before it
+# leaves it. Long thin fingers with knuckles, no claws on them; the free thumb with its hooked claw at the wrist.
 def claw(b, base, direction, length, r):
     d = Vector(direction).normalized()
     down = Vector((0, 0, -1))
@@ -797,159 +894,8 @@ def claw(b, base, direction, length, r):
     tube(b, 'claw', [tuple(p) for p in pts], [r, r * 0.6, 0.02], n=7, tip=True)
 
 
-def wing(b, rng):
-    """The folded wing on his upper side ('wings folded like an immeasurable bat'): the shoulder high on the turned-up
-    flank, the elbow raised with its spur, the forearm down to the wrist planted on the gold before his chest, its
-    thumb's claw hooked into the coins; four long knuckled fingers sweep back over the flank towards the hips and the
-    membrane between them lies over his side in creased folds."""
-    p, t, side, up, sn = at_s(37.0)
-    rw, rh = keyed(SECT, sn)
-    Z = Vector((0.0, 0.0, 1.0))
-    shoulder = p + up * rh * 0.75 + side * rw * 0.25
-    elbow = shoulder + Z * 10.0 + t * 6.5 - side * 1.0
-    wrist = p - t * 8.0 + up * (rh + 1.5) + Z * 2.0
-    hz = max(height(wrist.x, wrist.y), 0.0) + 1.2
-    wrist.z = max(wrist.z, hz)
-    arm = resample([tuple(shoulder), tuple((shoulder + elbow) / 2 + side * 1.0), tuple(elbow)], 0.5)
-    ptube(b, 'scales', [tuple(q) for q in arm], [2.1 - 0.8 * i / (len(arm) - 1) for i in range(len(arm))], n=14)
-    fore = resample([tuple(elbow), tuple((elbow + wrist) / 2 + side * 1.6 - t * 0.5), tuple(wrist)], 0.5)
-    ptube(b, 'scales', [tuple(q) for q in fore], [1.35 - 0.45 * i / (len(fore) - 1) for i in range(len(fore))], n=12)
-    psphere(b, 'scales', tuple(elbow), (1.6, 1.6, 1.6))
-    claw(b, elbow + Z * 0.8, Z + t * 0.7, 3.6, 0.65)       # the spur on the elbow
-    psphere(b, 'scales', tuple(wrist), (1.6, 1.6, 1.3))
-    claw(b, wrist - t * 0.6, -t + Vector((0.0, 0.0, -0.6)), 3.4, 0.6)   # the thumb's hooked claw
-    fingers = []
-    for k in range(4):
-        pp, tt, ss, uu, sk = at_s(46.0 + 7.5 * k)
-        rwk, rhk = keyed(SECT, sk)
-        end = pp + uu * (rhk * 1.0 + 0.8) + ss * (rwk * (0.45 - 0.3 * k))
-        mid = wrist.lerp(end, 0.42) + uu * 2.4 + Z * (4.5 - 0.6 * k)
-        P = resample([tuple(wrist), tuple(mid), tuple(end)], 0.55)
-        fingers.append(P)
-        n = len(P)
-        rr = [0.8 - 0.62 * i / (n - 1) + 0.18 * (g(i / (n - 1) - 0.33, 0.04) + g(i / (n - 1) - 0.66, 0.04))
-              for i in range(n)]                             # knuckles
-        ptube(b, 'scales', [tuple(x) for x in P], rr, n=9)
-        claw(b, Vector(P[-1]), (Vector(P[-1]) - Vector(P[-2])), 1.0, 0.18)
-    # membranes between the forearm and the fingers, creased along their length, sagging between the bones
-    edges = [fore[::-1]] + fingers
-    for e, (A, B) in enumerate(zip(edges, edges[1:])):
-        m = 16
-        rowsA = [A[int(i * (len(A) - 1) / m)] for i in range(m + 1)]
-        rowsB = [B[int(i * (len(B) - 1) / m)] for i in range(m + 1)]
-        grid = []
-        for i in range(m + 1):
-            row = []
-            for j in range(9):
-                f = j / 8
-                q = rowsA[i].lerp(rowsB[i], f)
-                sag = math.sin(math.pi * f) * (0.55 + 0.45 * math.sin(math.pi * i / m))
-                crease = 0.18 * math.sin(f * math.pi * 3 + e) * math.sin(math.pi * i / m)
-                q = q - Z * (sag * 0.6) + up * (sag * 0.3 + crease)
-                row.append(tuple(q))
-            grid.append(row)
-        thick_sheet(b, 'membrane', grid, 0.12)
-
-
-def leg(b):
-    """His upper hind leg: the thigh on the turned-up flank, the shin, the foot resting on the gold below his belly,
-    four clawed toes spread over the coins."""
-    p, t, side, up, sn = at_s(63.0)
-    rw, rh = keyed(SECT, sn)
-    Z = Vector((0.0, 0.0, 1.0))
-    hip = p + side * rw * 0.5 + up * rh * 0.15
-    knee = hip - t * 6.0 + side * 3.0 + Z * 1.0
-    foot = p - t * 2.0 + side * (rw + 4.5)
-    foot.z = max(height(foot.x, foot.y), 0.0) + 0.9
-    thigh = resample([tuple(hip + t * 3.0), tuple(hip + side * 1.0), tuple(knee)], 0.6)
-    ptube(b, 'scales', [tuple(q) for q in thigh],
-          [2.8 + 1.2 * math.sin(math.pi * i / (len(thigh) - 1)) for i in range(len(thigh))], n=16)
-    P = resample([tuple(knee), tuple((knee + foot) / 2 + side * 0.5), tuple(foot)], 0.5)
-    ptube(b, 'scales', [tuple(q) for q in P], [2.4 - 1.2 * i / (len(P) - 1) for i in range(len(P))], n=14)
-    psphere(b, 'scales', tuple(foot), (1.9, 1.5, 1.0))
-    fwd = (side + (-t) * 0.3).normalized()
-    for k in range(4):
-        a = -0.75 + 0.5 * k
-        d = (fwd * math.cos(a) + t.cross(Z).normalized() * math.sin(a)).normalized()
-        d.z = 0.0
-        d.normalize()
-        base = foot + d * 1.3
-        tip = base + d * 1.8
-        tip.z = max(height(tip.x, tip.y), 0.0) + 0.5
-        toe = resample([tuple(base), tuple(tip)], 0.4)
-        ptube(b, 'scales', [tuple(q) for q in toe], [0.6] * (len(toe) - 1) + [0.45], n=8)
-        claw(b, Vector(toe[-1]), d, 1.7, 0.42)
-
-
-def dorsal_spikes(b):
-    """Spikes along the spine from the nape to the tail's tip, biggest over the shoulders, raked back."""
-    pts = spine()
-    sn = 2.0
-    while sn < SECT[-1][0] - 2:
-        p, t, side, up, s2 = at_s(sn)
-        rw, rh = keyed(SECT, s2)
-        top = p + up * (rh * 1.08)
-        hgt = max(0.4, 0.55 * rh) * (1.0 + 0.25 * math.sin(sn * 0.7))
-        tipp = top + up * hgt + t * hgt * 0.7
-        tube(b, 'horn', [tuple(top - up * 0.3), tuple(top + up * hgt * 0.5 + t * hgt * 0.15), tuple(tipp)],
-             [max(0.18, 0.28 * rh), max(0.1, 0.14 * rh), 0.02], n=7, tip=True)
-        sn += max(1.3, 0.45 * rh + 0.9)
-
-
-def build_limbs(b):
-    scale_palette()
-    b.tiny_px = 0
-    b.ao_distance = 4.0
-    b.emboss = dict(k=1.3)
-    rng = random.Random(2013)
-    wing(b, rng)
-    leg(b)
-    dorsal_spikes(b)
-
-
-# --------------------------------------------------------------------------- Smaug: the left wing (mesh 7)
-# The user (2026-11-26): "the left wing ... resting on top of the central tile pile of gold ... looking somewhat like a
-# bat wing ... as if the dragon is just taking a nap in his bed ... in a natural sleeping, comfortable position".
-# He lies rolled with the belly to the camera, the folded wing on the side turned to the sky. The other wing comes out from under his chest and lies spread, relaxed, over the gold inside his
-# coil like a blanket: the arm runs down the heap beside his neck to the wrist near his jaw (the thumb's claw hooked
-# into the coins), four fingers fan back towards his tail, the membrane between them drapes over the coins in loose
-# folds, its trailing edge scalloped between the finger tips, the last panel hanging from his flank.
-LW_ELBOW = (-12.0, -10.0)
-LW_WRIST = (-4.0, -18.0)
-LW_TIPS = [(3.0, -24.5), (15.0, -23.0), (17.5, -12.0), (10.0, -9.5)]   # fingers II..V (the third the longest)
-LW_SHOULDER = (29.5, -0.55)          # (percent of the length, angle from the belly): the front of the chest where the
-                                     # neck joins it (the user: from his SHOULDER, not his belly)
-LW_FLANK = (33.0, 57.0)              # the membrane's attachment along his flank behind the armpit (percent)
-LW_CLEAR = 0.32                      # the membrane's height over the coins
-_LW = {}
-
-
 def gz(x, y):
     return max(height(x, y), 0.0)
-
-
-def flank_point(sn):
-    """The lowest point of his belly-front still clear of the coins at sn (where the membrane joins the body)."""
-    p, t, side, up, s2 = at_s(sn)
-    best = None
-    for k in range(40):
-        th = math.pi - 0.2 + 1.7 * k / 39
-        y, z = section(th, s2)
-        q = p + side * y + up * z
-        if q.z >= gz(q.x, q.y) + 0.6 and (best is None or q.z < best.z):
-            best = q
-    nrm = (-up + (-side) * 0.4).normalized()
-    return best + nrm * 0.35
-
-
-def shoulder_point():
-    """The shoulder joint: on the front of his chest at the root of the neck, a little inside the hide (the shoulder's
-    muscle swells out of it), with the outward normal there."""
-    p, t, side, up, s2 = at_s(LW_SHOULDER[0])
-    th = math.pi + LW_SHOULDER[1]
-    y, z = section(th, s2)
-    nrm = (side * math.sin(th) + up * math.cos(th)).normalized()
-    return p + side * y + up * z - nrm * 0.6, nrm
 
 
 def _arclen(P):
@@ -968,141 +914,364 @@ def _at(P, L, s):
     return P[i].lerp(P[i + 1], (d - L[i]) / max(1e-6, L[i + 1] - L[i]))
 
 
-def drape(P, r, sink=0.75):
-    """Lay a path on the coins: z = the heap plus part of the bone's radius."""
-    out = []
-    for i, q in enumerate(P):
-        rr = r[i] if isinstance(r, list) else r
-        out.append(Vector((q.x, q.y, gz(q.x, q.y) + rr * sink)))
-    return out
+def _even(P, n):
+    """n + 1 points evenly along the polyline P."""
+    P = [Vector(q) for q in P]
+    L = _arclen(P)
+    return [_at(P, L, i / n) for i in range(n + 1)]
+
+
+def _idx_at(E, x):
+    """Linear interpolation in the sample list E at fraction x of its length (by index)."""
+    f = max(0.0, min(1.0, x)) * (len(E) - 1)
+    i = min(int(f), len(E) - 2)
+    return E[i].lerp(E[i + 1], f - i)
+
+
+def knuckled(n, r0, r1, joints=(), bump=0.2, width=0.035, ex=0.9):
+    """Radii along a bone of n + 1 samples: r0 tapering to r1 (ex > 1: stays thick longer), swelling at the
+    joints (fractions)."""
+    return [r0 + (r1 - r0) * (i / n) ** ex + sum(bump * r0 * g(i / n - j, width) for j in joints)
+            for i in range(n + 1)]
+
+
+class Skin:
+    """A wing's membrane as ONE mesh: panels between edge-sample lists that share their edge vertices exactly
+    (merged by position), bones raised as ridges out of the skin along the vertex normals, a hem down round the free
+    edges. ref(q) = the outward direction there (off the gold, out of his body): orients every panel the same way."""
+
+    def __init__(self, ref, clear):
+        self.ref, self.clear = ref, clear
+        self.key, self.P, self.F, self.bones, self.veins = {}, [], [], [], []
+
+    def vid(self, q):
+        k = (round(q.x, 3), round(q.y, 3), round(q.z, 3))
+        i = self.key.get(k)
+        if i is None:
+            i = self.key[k] = len(self.P)
+            self.P.append(Vector(q))
+        return i
+
+    def point_fn(self, EA, EB, scallop, seed, slack=0.35, fold=1.0, pleat=0.0, clear=None):
+        """The membrane between two edges at row i, fraction f across: lerped between them (the trailing edge
+        scalloped in towards the start), sagging off the bones, lying in loose folds, its free edge lifting a little;
+        never inside his body nor under the coins."""
+        rng = random.Random(seed)
+        ph = [rng.uniform(0, 6.3) for _ in range(4)]
+        m = len(EA) - 1
+        clear = self.clear if clear is None else clear
+
+        def point(i, f):
+            r = i / m
+            re = r * (1.0 - scallop * max(0.0, math.sin(math.pi * f)) ** 1.3)
+            a, c = _idx_at(EA, re), _idx_at(EB, re)
+            q = a.lerp(c, f)
+            span = (a - c).length
+            sf = math.sin(math.pi * f)
+            z = q.z - span * slack * sf
+            w = max(0.0, sf) ** 0.6 * smooth(re / 0.25)
+            k = min(1.0, span / 8.0)
+            fo = fold * ((0.75 * k + 0.2) * (0.5 + 0.5 * math.sin(2 * math.pi * ((1.6 + 1.6 * k) * f + 0.5 * re)
+                                                                   + ph[0])) ** 2 +
+                         0.22 * (0.5 + 0.5 * math.sin(2 * math.pi * ((4.5 + 3 * k) * f - 1.3 * re) + ph[1])) +
+                         0.1 * (0.5 + 0.5 * math.sin(2 * math.pi * (11 * f + 2.5 * re) + ph[2])))
+            curl = 0.45 * smooth((re - 0.8) / 0.2) * sf * (0.5 + 0.5 * math.sin(9 * f + ph[2]))
+            q = Vector((q.x, q.y, z + w * fo * 0.6 + curl))
+            if pleat:
+                q = q + self.ref(q) * (pleat * span * 0.5 * sf * smooth(re / 0.3))
+            if body_local(q)[6] > -0.9:     # deep inside him (by the shoulder) it stays hidden there: pushing
+                q = push_out(q, clear)        # every row there onto one patch of hide crumpled the skin
+            q.z = max(q.z, gz(q.x, q.y) + clear)
+            return q
+        return point
+
+    def panel(self, EA, EB, nc, point, veins=0, seed=0):
+        m = len(EA) - 1
+        assert len(EB) == m + 1, (len(EA), len(EB))
+        fs = [0.5 - 0.5 * math.cos(math.pi * j / nc) for j in range(nc + 1)]       # fine next to the bones
+        G = [[EA[i] if j == 0 else EB[i] if j == nc else point(i, fs[j]) for j in range(nc + 1)] for i in range(m + 1)]
+        ids = [[self.vid(q) for q in row] for row in G]
+        faces = []
+        for i in range(m):
+            for j in range(nc):
+                f = tuple(dict.fromkeys((ids[i][j], ids[i][j + 1], ids[i + 1][j + 1], ids[i + 1][j])))
+                if len(f) >= 3:
+                    faces.append(f)
+        acc = 0.0
+        for f in faces[::5]:
+            a, b_, c = self.P[f[0]], self.P[f[1]], self.P[f[2]]
+            acc += (b_ - a).cross(c - a).dot(self.ref(a))
+        if acc < 0:
+            faces = [f[::-1] for f in faces]
+        self.F += faces
+        rng = random.Random(seed)
+        for v in range(veins):                                 # veins, each with a branch or two
+            f0 = (v + 0.5 + rng.uniform(-0.15, 0.15)) / veins
+            ph = rng.uniform(0, 6.3)
+            self.veins.append(([point(int(round(m * (0.06 + 0.86 * k / 30))), f0 + 0.05 * math.sin(k * 0.5 + ph + v))
+                                for k in range(31)], 0.15, 0.05))
+            for _ in range(2):
+                k0 = rng.randint(6, 20)
+                df = rng.choice((-1, 1)) * rng.uniform(0.08, 0.16)
+                self.veins.append(([point(int(round(m * (0.06 + 0.86 * (k0 + k) / 30))), f0 + df * k / 8)
+                                    for k in range(9)], 0.09, 0.03))
+        return G
+
+    def bone(self, pts, radii):
+        self.bones.append(([tuple(p) for p in pts], list(radii)))
+
+    def ridge(self, P):
+        """The bones' height over the membrane at the points P (numpy N x 3): a rounded ridge with a soft fillet."""
+        import numpy as np
+        D = np.zeros(len(P))
+        for pts, radii in self.bones:
+            A = np.array(pts)
+            R = np.array(radii)
+            for i in range(len(A) - 1):
+                a, d = A[i], A[i + 1] - A[i]
+                ll = float(d.dot(d)) or 1e-9
+                t = np.clip(((P - a) @ d) / ll, 0.0, 1.0)
+                dist = np.linalg.norm(P - (a + t[:, None] * d), axis=1)
+                r = R[i] + t * (R[i + 1] - R[i])
+                W = 1.8 * r
+                D = np.maximum(D, r * np.clip(1.0 - (dist / W) ** 2, 0.0, 1.0) ** 1.25)
+        return D
+
+    def orient(self):
+        """Wind every face the same way as its neighbours (breadth first over shared edges), then the whole skin so
+        that it faces along ref (area-weighted): no panel shows its back, whatever folds it makes."""
+        F = [list(f) for f in self.F]
+        edge = {}
+        for i, f in enumerate(F):
+            for k in range(len(f)):
+                a, c = f[k], f[(k + 1) % len(f)]
+                edge.setdefault((min(a, c), max(a, c)), []).append(i)
+        seen = [False] * len(F)
+        for s0 in range(len(F)):
+            if seen[s0]:
+                continue
+            seen[s0] = True
+            todo, comp = [s0], [s0]
+            while todo:
+                i = todo.pop()
+                f = F[i]
+                for k in range(len(f)):
+                    a, c = f[k], f[(k + 1) % len(f)]
+                    for j in edge[(min(a, c), max(a, c))]:
+                        if seen[j]:
+                            continue
+                        g = F[j]
+                        same = any(g[m] == a and g[(m + 1) % len(g)] == c for m in range(len(g)))
+                        if same:
+                            g.reverse()
+                        seen[j] = True
+                        todo.append(j)
+                        comp.append(j)
+            acc = 0.0
+            for i in comp:
+                f = F[i]
+                p0 = self.P[f[0]]
+                for k in range(1, len(f) - 1):
+                    acc += (self.P[f[k]] - p0).cross(self.P[f[k + 1]] - p0).dot(self.ref(p0))
+            if acc < 0:
+                for i in comp:
+                    F[i].reverse()
+        self.F = [tuple(f) for f in F]
+
+    def finish(self, b, mat, thick=0.08):
+        """The skin as a thin closed membrane: the outer face with the bones raised out of it, the inner face a
+        little under the membrane (reversed), a rim joining them round the free edges."""
+        import numpy as np
+        self.orient()
+        P = np.array([tuple(q) for q in self.P])
+        N = np.zeros_like(P)
+        for f in self.F:
+            for k in range(1, len(f) - 1):
+                a, c, d = P[f[0]], P[f[k]], P[f[k + 1]]
+                n = np.cross(c - a, d - a)
+                for v in (f[0], f[k], f[k + 1]):
+                    N[v] += n
+        ln = np.linalg.norm(N, axis=1)
+        R = np.array([tuple(self.ref(q)) for q in self.P])
+        for i in np.where(ln < 1e-9)[0]:
+            N[i] = R[i]
+        N /= np.linalg.norm(N, axis=1)[:, None]
+        # offsets along the smooth reference direction, leaning a little to the mesh's own normal: where the panels
+        # converge in slivers (the wrist) the mesh normals are noise and the layers would cross
+        side_ = np.sign((N * R).sum(1))[:, None]
+        O = R * side_ * 0.75 + N * 0.25         # on the side the faces are wound to (a pleat may fold over)
+        O /= np.linalg.norm(O, axis=1)[:, None]
+        D = self.ridge(P)
+        Q = P + O * D[:, None]
+        nv = len(P)
+        verts = [tuple(q) for q in Q] + [tuple(q) for q in (P - O * thick)]
+        bonef = [f for f in self.F if sum(D[v] for v in f) / len(f) > 0.17]    # the bones: his hide's colour
+        faces = [f for f in self.F if sum(D[v] for v in f) / len(f) <= 0.17]
+        faces += [tuple(v + nv for v in f[::-1]) for f in self.F]                 # the underside
+        cnt = {}
+        for f in self.F:
+            for k in range(len(f)):
+                a, c = f[k], f[(k + 1) % len(f)]
+                cnt.setdefault((min(a, c), max(a, c)), []).append((a, c))
+        for key, uses in cnt.items():                                             # the rim
+            if len(uses) == 1:
+                a, c = uses[0]
+                faces.append((a, a + nv, c + nv, c))
+        b.add(verts, faces, mat, smooth=True)
+        if bonef:
+            b.add(verts, bonef, 'wingbone', smooth=True)       # the same vertices: merged again by the bake
+        for pts, r0, r1 in self.veins:                      # half sunk into the skin
+            Pv = np.array([tuple(q) for q in pts])
+            Dv = self.ridge(Pv)
+            V = [Vector(tuple(q)) + self.ref(q) * (dv + 0.03) for q, dv in zip(pts, Dv)]
+            if len(V) > 2:
+                tube(b, 'vein', [tuple(q) for q in V], [r0 + (r1 - r0) * k / (len(V) - 1) for k in range(len(V))],
+                     n=5, tip=True)
+        return len(verts)
+
+
+def _ref_left(q):
+    """Out of the left wing's skin: up off the gold, turning to out of his body near his flank."""
+    p, t, side, up, sn, phi, dist = body_local(q)
+    k = 1.0 - smooth((dist - 0.5) / 3.0)
+    n = Vector((0.0, 0.0, 1.0)) * (1 - k) + (side * math.sin(phi) + up * math.cos(phi)) * k
+    return n.normalized() if n.length > 1e-6 else Vector((0.0, 0.0, 1.0))
+
+
+def _ref_body(q):
+    p, t, side, up, sn, phi, dist = body_local(q)
+    return ((side * math.sin(phi) + up * math.cos(phi)) + Vector((0.0, 0.0, 0.25))).normalized()
+
+
+def upper_arm(b, hum, k_end, r0, r1):
+    """The scaly upper arm out of the shoulder (the body's own painted scales): from deep in his chest along the
+    humerus to sample k_end, where the wing's leathery skin takes over; it also encloses the point where the skin's
+    panels converge."""
+    d = (hum[1] - hum[0]).normalized()
+    P = [hum[0] - d * 1.5] + hum[:k_end + 1]
+    P = resample([tuple(q) for q in P], 0.3)
+    n = len(P) - 1
+    ptube(b, 'scales', [tuple(q) for q in P], [r0 + (r1 - r0) * (i / n) ** 1.3 for i in range(n + 1)], n=16)
+
+
+def wrist_knob(b, W, along, r, up=None):
+    """The carpal joint: a smooth knob where the forearm ends and the fingers spread (it also covers the point where
+    every panel of the skin converges)."""
+    up = Vector((0.0, 0.0, 1.0)) if up is None else Vector(up)
+    x = (along - up * along.dot(up)).normalized()
+    y = up.cross(x)
+    R = Matrix((x, y, up)).transposed().to_4x4()
+    ellipsoid(b, 'wingbone', tuple(W + up * (r * 0.25)), (r * 1.5, r * 1.15, r * 0.8), n=16, rings=9, R=R)
+
+
+def thumb(b, W, fwd, mat, on_gold=True):
+    """The free thumb at the wrist, its hooked claw dug into the coins (or, folded, lying along his flank)."""
+    Z = Vector((0.0, 0.0, 1.0))
+    th0 = W + fwd * 0.6
+    th1 = th0 + fwd * 2.2
+    th1 = Vector((th1.x, th1.y, gz(th1.x, th1.y) + 0.6)) if on_gold else push_out(th1 - Z * 0.6, 0.5)
+    P = resample([tuple(th0), tuple(th0.lerp(th1, 0.5) + Z * 0.5), tuple(th1)], 0.3)
+    tube(b, mat, [tuple(q) for q in P], [0.6 - 0.2 * i / (len(P) - 1) for i in range(len(P))], n=9, tip=False)
+    claw(b, th1, (th1 - th0) + Vector((0, 0, -0.3)), 2.0, 0.42)
+
+
+# --------------------------------------------------------------------------- the left wing (mesh 7)
+# The user (2026-11-26): "the left wing ... resting on top of the central tile pile of gold ... looking somewhat like a
+# bat wing ... as if the dragon is just taking a nap". Spread over the gold inside his coil like a blanket: the arm from
+# the shoulder at the front of his chest down onto the coins, the wrist near his jaw (the thumb's claw hooked into
+# the coins), four long fingers fanned back towards his tail, the membrane between them draped over the coins in loose
+# folds, its trailing edge scalloped between the finger tips, the last panel rising to his flank.
+LW_ELBOW = (-12.0, -10.0)
+LW_WRIST = (-4.0, -18.0)
+LW_TIPS = [(3.0, -24.5), (15.0, -23.0), (17.5, -12.0), (10.0, -9.5)]   # fingers II..V (the third the longest)
+LW_SHOULDER = (29.5, 1.42)           # (percent of the length, th): the front of his chest, his left side (BULGES[0])
+LW_FLANK = (32.0, 54.0, 1.72)        # the membrane's root along his flank (percent .. percent, th)
+LW_CLEAR = 0.3                       # the membrane's height over the coins / his hide
+NH, NF, ND = 14, 16, 40              # samples: humerus, forearm, each finger
+_LW = {}
 
 
 def lw_skeleton():
-    """The bones of the left wing as paths: humerus+forearm (from the shoulder under his chest), fingers II..V, and
-    the attachment line along his flank."""
+    """The bones of the left wing as sample lists (shared by the panels): arm (humerus + forearm), fingers II..V, the
+    membrane's root along his flank, the front edge of the propatagium."""
     if _LW:
         return _LW
-    S, Sn = shoulder_point()
-    flank = [S] + [flank_point(sn) for sn in [LW_FLANK[0] + (LW_FLANK[1] - LW_FLANK[0]) * k / 23 for k in range(24)]]
+    S, Sn = surf(LW_SHOULDER[0], LW_SHOULDER[1], -1.8)          # deep in the shoulder's muscle (the skin's
+                                                                   # panels converge there, hidden)
     E = Vector((LW_ELBOW[0], LW_ELBOW[1], 0.0))
     W = Vector((LW_WRIST[0], LW_WRIST[1], 0.0))
-    E.z = gz(E.x, E.y) + 1.5
-    W.z = gz(W.x, W.y) + 1.1
-    hum = resample([tuple(S), tuple(S + Sn * 2.0 + (E - S) * 0.15), tuple(S.lerp(E, 0.55) + Vector((-0.8, 0.0, 0.6))),
-                    tuple(E)], 0.35)
-    for i, q in enumerate(hum):                      # down from the chest onto the coins
-        f = i / (len(hum) - 1)
-        q.z = max(q.z, gz(q.x, q.y) + 1.5)
-    fore = resample([tuple(E), tuple(E.lerp(W, 0.5) + Vector((-0.9, -0.6, 0.0))), tuple(W)], 0.35)
-    fore = drape(fore, [1.35 - 0.3 * i / (len(fore) - 1) for i in range(len(fore))], 0.8)
+    E.z = gz(E.x, E.y) + LW_CLEAR
+    W.z = gz(W.x, W.y) + LW_CLEAR
+    hum = _even(resample([tuple(S), tuple(S + Sn * 1.2 + (E - S) * 0.25),
+                          tuple(S.lerp(E, 0.6) + Vector((0.0, 0.0, 0.8))), tuple(E)], 0.2), NH)
+    hum = [hum[0]] + [push_out(q, 0.5) for q in hum[1:]]
+    for q in hum[1:]:
+        q.z = max(q.z, gz(q.x, q.y) + LW_CLEAR)
+    fore = _even(resample([tuple(E), tuple(E.lerp(W, 0.5) + Vector((-0.9, -0.6, 0.0))), tuple(W)], 0.2), NF)
+    for q in fore:
+        q.z = gz(q.x, q.y) + LW_CLEAR
+    arm = hum + fore[1:]
     fingers = []
     for k, (tx, ty) in enumerate(LW_TIPS):
         T = Vector((tx, ty, 0.0))
         d = T - W
         n_ = Vector((-d.y, d.x, 0.0)).normalized()
         bow = (0.9, 1.3, 1.1, -0.8)[k]               # the fingers bowed a little, relaxed
-        P = resample([tuple(W), tuple(W.lerp(T, 0.36) + n_ * bow * 0.6), tuple(W.lerp(T, 0.7) + n_ * bow),
-                      tuple(T)], 0.3)
-        n = len(P)
-        rr = [0.85 - 0.62 * i / (n - 1) + 0.2 * (g(i / (n - 1) - 0.36, 0.035) + g(i / (n - 1) - 0.7, 0.03))
-              for i in range(n)]                     # knuckles
-        P = drape(P, rr, 0.7)
-        for i in range(min(6, n)):                   # rising into the wrist
-            P[i].z = max(P[i].z, W.z * (1 - i / 6) + P[i].z * i / 6)
-        fingers.append((P, rr))
-    _LW.update(flank=flank, S=S, Sn=Sn, E=E, W=W, hum=hum, fore=fore, fingers=fingers)
+        P = _even(resample([tuple(W), tuple(W.lerp(T, 0.36) + n_ * bow * 0.6), tuple(W.lerp(T, 0.7) + n_ * bow),
+                            tuple(T)], 0.2), ND)
+        P[0] = W.copy()
+        for i, q in enumerate(P[1:]):
+            q.z = gz(q.x, q.y) + LW_CLEAR + 0.3 * (1 - (i + 1) / ND)   # the bones ride over the sagging skin
+        fingers.append(P)
+    # the propatagium's front edge: in front of the arm, from the shoulder to the wrist
+    LA = _arclen(arm)
+    front = [arm[0].copy()]
+    for i in range(1, len(arm) - 1):
+        s = LA[i] / LA[-1]
+        dd = arm[i + 1] - arm[i - 1]
+        dd.z = 0.0
+        dd.normalize()
+        q = arm[i] + Vector((dd.y, -dd.x, 0.0)) * (2.4 * math.sin(math.pi * s) ** 0.8)
+        q = push_out(q, LW_CLEAR)
+        q.z = max(gz(q.x, q.y) + LW_CLEAR, min(q.z, arm[i].z - 0.3))
+        front.append(q)
+    front.append(arm[-1].copy())
+    # the root along his flank, from the shoulder back to the thigh, then along the top of the thigh to the knee as a
+    # bat's membrane reaches its leg (as many samples as arm + finger V)
+    fl = [S] + [surf(LW_FLANK[0] + (LW_FLANK[1] - LW_FLANK[0]) * k / 30, LW_FLANK[2], -0.15)[0] for k in range(31)]
+    lg = leg_skeleton(1)
+    th_ = lg['thigh']
+    for i in range(len(th_) // 3, len(th_)):
+        q = th_[i]
+        dd = (th_[min(i + 1, len(th_) - 1)] - th_[max(i - 1, 0)]).normalized()
+        o = (Vector((0.0, 0.0, 1.0)) - dd * dd.z).normalized()
+        fl.append(q + o * (lg['radii'][i] * 0.85))
+    flank = _even(fl, len(arm) + ND - 1)
+    flank[0] = S.copy()
+    _LW.update(S=S, Sn=Sn, E=E, W=W, hum=hum, fore=fore, arm=arm, fingers=fingers, front=front, flank=flank)
     return _LW
-
-
-def _panel(b, A, B, m, nc, scallop, seed, veins=2, ends=(0.0, 1.0)):
-    """A membrane panel between two edge paths A and B that start together (at the wrist, or at the shoulder for
-    the last one): a grid lerped between them, the trailing edge between their ends scalloped towards the start,
-    sagging off the bones onto the coins, lying in loose folds (always above the coins), with raised veins."""
-    rng = random.Random(seed)
-    LA, LB = _arclen(A), _arclen(B)
-    ph = [rng.uniform(0, 6.3) for _ in range(4)]
-
-    def point(r, f):
-        re = r * (1.0 - scallop * max(0.0, math.sin(math.pi * f)) ** 1.3)
-        a, c = _at(A, LA, ends[0] + (ends[1] - ends[0]) * re), _at(B, LB, re)
-        q = a.lerp(c, f)
-        span = (a - c).length
-        floor_ = gz(q.x, q.y) + LW_CLEAR
-        z = q.z - span * 0.35 * math.sin(math.pi * f)               # slack: it sags off the bones
-        z = max(z, floor_)
-        w = max(0.0, math.sin(math.pi * f)) ** 0.6 * smooth(re / 0.25)
-        k = min(1.0, span / 8.0)                                     # wider panels lie in deeper slack folds
-        fold = (0.75 * k + 0.2) * (0.5 + 0.5 * math.sin(2 * math.pi * ((1.6 + 1.6 * k) * f + 0.5 * re) + ph[0])) ** 2 + \
-            0.22 * (0.5 + 0.5 * math.sin(2 * math.pi * ((4.5 + 3 * k) * f - 1.3 * re) + ph[1])) + \
-            0.1 * (0.5 + 0.5 * math.sin(2 * math.pi * (11 * f + 2.5 * re) + ph[2]))
-        curl = 0.45 * smooth((re - 0.8) / 0.2) * math.sin(math.pi * f)       # the free edge lifts a little
-        return Vector((q.x, q.y, z + w * fold + curl * (0.5 + 0.5 * math.sin(9 * f + ph[2]))))
-    grid = [[tuple(point(i / m, j / nc)) for j in range(nc + 1)] for i in range(m + 1)]
-    # the outer face up (thick_sheet offsets the inner face against du x dv)
-    i0, j0 = m // 2, nc // 2
-    du = Vector(grid[i0][j0 + 1]) - Vector(grid[i0][j0 - 1])
-    dv = Vector(grid[i0 + 1][j0]) - Vector(grid[i0 - 1][j0])
-    if du.cross(dv).z < 0:
-        grid = [row[::-1] for row in grid]
-    thick_sheet(b, 'membrane', grid, 0.1)
-    for v in range(veins):                                         # veins, with a branch or two
-        f0 = (v + 0.5 + rng.uniform(-0.15, 0.15)) / veins
-        P = [point(0.06 + 0.86 * k / 30, f0 + 0.05 * math.sin(k * 0.5 + ph[3] + v)) + Vector((0, 0, 0.06))
-             for k in range(31)]
-        tube(b, 'vein', [tuple(q) for q in P], [0.17 - 0.1 * k / 30 for k in range(31)], n=6, tip=True)
-        for _ in range(3):
-            k0 = rng.randint(6, 20)
-            df = rng.choice((-1, 1)) * rng.uniform(0.08, 0.16)
-            Q = [point(0.06 + 0.86 * (k0 + k) / 30, f0 + df * k / 8) + Vector((0, 0, 0.06)) for k in range(9)]
-            tube(b, 'vein', [tuple(q) for q in Q], [0.1 - 0.06 * k / 8 for k in range(9)], n=4, tip=True)
 
 
 def left_wing(b):
     sk = lw_skeleton()
-    S, E, W, hum, fore, fingers, flank = sk['S'], sk['E'], sk['W'], sk['hum'], sk['fore'], sk['fingers'], sk['flank']
-    Z = Vector((0.0, 0.0, 1.0))
-    # bones: the humerus, the forearm, the wrist, the thumb and its claw, the elbow's spur
-    # the shoulder: a heavy muscle swelling out of the chest at the root of the neck, the humerus out of it
-    Sn = sk['Sn']
-    dh = (hum[min(6, len(hum) - 1)] - S).normalized()
-    sh = resample([tuple(S - Sn * 2.6), tuple(S + Sn * 0.4 + dh * 0.8), tuple(S + Sn * 0.8 + dh * 3.2)], 0.35)
-    ptube(b, 'scales', [tuple(q) for q in sh],
-          [3.0 + 0.5 * math.sin(math.pi * min(1.0, 1.4 * i / (len(sh) - 1))) - 0.9 * i / (len(sh) - 1)
-           for i in range(len(sh))], n=16)
-    ptube(b, 'scales', [tuple(q) for q in hum], [2.1 - 0.7 * i / (len(hum) - 1) for i in range(len(hum))], n=14)
-    ptube(b, 'scales', [tuple(q) for q in fore], [1.35 - 0.3 * i / (len(fore) - 1) for i in range(len(fore))], n=12)
-    psphere(b, 'scales', tuple(E), (1.7, 1.7, 1.4))
-    d = (E - S).normalized()
-    claw(b, E + Z * 0.6 - d * 0.3, (d + Z * 0.4), 2.6, 0.55)              # the spur at the elbow
-    psphere(b, 'scales', tuple(W), (1.5, 1.5, 1.15))
-    fd = (W - E).normalized()
-    fwd = Vector((fd.y, -fd.x, 0.0))                                     # the leading side (towards his head)
-    th0 = W + fwd * 0.8 + fd * 0.5
-    th1 = th0 + (fwd * 0.6 + fd * 0.8).normalized() * 2.2
-    th1.z = gz(th1.x, th1.y) + 0.7
-    thumb = resample([tuple(th0), tuple(th0.lerp(th1, 0.5) + Z * 0.4), tuple(th1)], 0.3)
-    ptube(b, 'scales', [tuple(q) for q in thumb], [0.62 - 0.15 * i / (len(thumb) - 1) for i in range(len(thumb))],
-          n=9)
-    claw(b, th1, (th1 - th0) + Vector((0, 0, -0.2)), 2.0, 0.42)          # hooked into the coins
-    for P, rr in fingers:
-        ptube(b, 'scales', [tuple(q) for q in P], rr, n=10)
-        claw(b, P[-1], P[-1] - P[-3], 0.9, 0.16)
-    # the membranes: in front of the arm (shoulder to wrist), between the fingers, and from finger V to his flank
-    arm = hum + fore[1:]
-    LA = _arclen(arm)
-    front = []
-    for i in range(len(arm)):
-        s = LA[i] / LA[-1]
-        dd = (arm[min(i + 1, len(arm) - 1)] - arm[max(i - 1, 0)])
-        dd.z = 0.0
-        dd.normalize()
-        off = Vector((dd.y, -dd.x, 0.0)) * (2.2 * math.sin(math.pi * s) ** 0.8)
-        q = arm[i] + off
-        front.append(Vector((q.x, q.y, max(gz(q.x, q.y) + LW_CLEAR, arm[i].z - 0.4))))
-    _panel(b, arm, front, 40, 5, 0.0, 71, veins=1)
+    arm, fingers, front, flank, W, E = sk['arm'], sk['fingers'], sk['front'], sk['flank'], sk['W'], sk['E']
+    skin = Skin(_ref_left, LW_CLEAR)
+    skin.panel(front, arm, 7, skin.point_fn(front, arm, 0.0, 70, slack=0.1, fold=0.3))
     for k in range(3):
-        _panel(b, fingers[k][0], fingers[k + 1][0], 40, 20, 0.22, 80 + k, veins=2)
-    _panel(b, flank, arm + fingers[3][0][1:], 50, 28, 0.16, 90, veins=5)
+        A, B = fingers[k], fingers[k + 1]
+        skin.panel(A, B, 18, skin.point_fn(A, B, 0.22, 80 + k), veins=2, seed=80 + k)
+    B = arm + fingers[3][1:]
+    skin.panel(flank, B, 26, skin.point_fn(flank, B, 0.16, 90), veins=5, seed=90)
+    # the bones: the humerus out of the shoulder's muscle, the forearm, the wrist, four long knuckled fingers
+    skin.bone(arm, knuckled(len(arm) - 1, 2.2, 1.15, joints=(NH / (len(arm) - 1), 1.0), bump=0.28, width=0.05))
+    for P in fingers:
+        skin.bone(P, knuckled(len(P) - 1, 0.95, 0.22, joints=(0.0, 0.36, 0.7), bump=0.3, width=0.03, ex=1.7))
+    n = skin.finish(b, 'membrane')
+    upper_arm(b, sk['hum'], 9, 3.3, 1.6)
+    wrist_knob(b, W, (W - E).normalized(), 1.5)
+    fd = (W - E).normalized()
+    thumb(b, W, Vector((fd.y, -fd.x, 0.0)) * 0.6 + fd * 0.8, 'membrane')
+    return n
 
 
 def under_left_wing(x, y, margin=1.0):
@@ -1124,14 +1293,149 @@ def under_left_wing(x, y, margin=1.0):
     return inside
 
 
-def build_wing(b):
-    scale_palette()
+def wing_palette():
     material('vein', h('5a1c10'), h('4a160c'), spec=0.4, refl=40)
     blib.PALETTE['vein'].update(scale=3.0, cavity=0.5)
+    material('wingbone', h('5c2213') if not __import__('os').environ.get('DBG_BONE') else h('30c0ff'), h('4e1c10'), spec=0.5, refl=60)      # the hide over the wing's bones
+    blib.PALETTE['wingbone'].update(scale=5.0, vcracks=(4.0, 0.3), cavity=0.7,
+                                    speckle=[(3.0, 0.18, h('6e2a16')), (1.2, 0.12, h('3a120a'))])
+
+
+def build_wing(b):
+    scale_palette()
+    wing_palette()
     b.tiny_px = 0
     b.ao_distance = 4.0
     b.emboss = dict(k=1.3)
     left_wing(b)
+
+
+# --------------------------------------------------------------------------- the right wing, folded (in mesh 6)
+RW = 2 * math.pi                     # th on his right side = RW - angle from the top
+
+
+def right_wing(b):
+    """'wings folded like an immeasurable bat': the right wing folded against his right flank as a bat folds it: the
+    humerus back from the shoulder, the elbow raised over his back, the forearm forward along the top of the flank to
+    the wrist by the shoulder, the four fingers folded back from the wrist along the flank towards the thigh, the
+    membrane between them in pleats, the plagiopatagium tucked in beneath them, all one skin."""
+    Z = Vector((0.0, 0.0, 1.0))
+    S = surf(31.0, RW - 1.2, -1.8)[0]
+    E = surf(43.5, RW - 0.6, 1.2)[0] + Z * 2.6
+    W = surf(27.0, RW - 0.85, 1.0)[0]
+    hum = _even(resample([tuple(S), tuple(S.lerp(E, 0.5) + Z * 0.8), tuple(E)], 0.2), 16)
+    hum = [hum[0]] + [push_out(q, 0.5) for q in hum[1:]]
+    fore = _even(resample([tuple(W), tuple(W.lerp(E, 0.5) + Z * 1.2), tuple(E)], 0.2), ND)
+    fore = [push_out(q, 0.6) for q in fore]
+    tips = [(54.0, 0.8, 0.5), (60.0, 1.05, 0.4), (57.0, 1.4, 0.35), (51.0, 1.75, 0.3)]
+    fingers = []
+    for k, (sn, a, out) in enumerate(tips):
+        T = surf(sn, RW - a, out)[0]
+        M = surf((27.0 + sn) / 2, RW - (0.85 + a) / 2, 1.6 - 0.2 * k)[0]
+        P = _even(resample([tuple(W), tuple(M), tuple(T)], 0.2), ND)
+        P = [W.copy()] + [push_out(q, 0.45) for q in P[1:]]
+        fingers.append(P)
+    skin = Skin(_ref_body, 0.45)
+    cols = [fore] + fingers
+    for k in range(4):
+        A, B = cols[k], cols[k + 1]
+        skin.panel(A, B, 12, skin.point_fn(A, B, 0.18, 120 + k, slack=0.06, fold=0.12,
+                                           pleat=(0.3 if k % 2 == 0 else 0.1)), veins=1, seed=120 + k)
+    # the plagiopatagium, tucked in under the folded fingers: from the flank to the humerus and on to finger V's tip
+    trail = _even([E, E.lerp(fingers[3][-1], 0.5) + Z * 0.5, fingers[3][-1]], ND)
+    trail = [E.copy()] + [push_out(q, 0.3) for q in trail[1:-1]] + [fingers[3][-1].copy()]
+    B = hum + trail[1:]
+    fl = [S] + [surf(33.0 + 26.0 * k / 30, RW - 1.75, -0.15)[0] for k in range(31)]
+    flank = _even(fl, len(B) - 1)
+    flank[0] = S.copy()
+    skin.panel(flank, B, 16, skin.point_fn(flank, B, 0.12, 130, slack=0.06, fold=0.15, clear=0.2), veins=2, seed=130)
+    skin.bone(hum, knuckled(len(hum) - 1, 1.9, 1.5, joints=(1.0,), bump=0.25, width=0.06))
+    skin.bone(fore, knuckled(len(fore) - 1, 1.0, 1.35, joints=(0.0, 1.0), bump=0.35, width=0.04))
+    for P in fingers:
+        skin.bone(P, knuckled(len(P) - 1, 0.8, 0.2, joints=(0.36, 0.7), bump=0.3, width=0.03, ex=1.7))
+    n = skin.finish(b, 'membrane')
+    upper_arm(b, hum, 9, 3.0, 1.45)
+    wrist_knob(b, W, (W - E).normalized(), 1.25, _ref_body(W))
+    p, t, side, up, sn = at_s(27.0)
+    thumb(b, W, (-t * 0.8 - side * 0.3).normalized() * 0.9, 'membrane', on_gold=False)
+    return n
+
+
+_LEG = {}
+
+
+def leg_skeleton(sgn):
+    """A hind leg sprawled like a resting crocodile's: the thigh out and forward, the knee bent beside his belly, the
+    shin back and down, the foot flat on the coins (its toes spread forward and out)."""
+    if sgn in _LEG:
+        return _LEG[sgn]
+    th = 1.8 if sgn > 0 else RW - 1.8
+    hip = surf(61.0, th, -1.8)[0]
+    p, t, side, up, sn = at_s(61.0)
+    fwd = Vector((-t.x, -t.y, 0.0)).normalized()
+    outd = Vector((side.x, side.y, 0.0)).normalized() * sgn
+    knee = hip + fwd * 3.8 + outd * 5.2
+    knee.z = max(gz(knee.x, knee.y) + 2.4, min(hip.z - 0.5, gz(knee.x, knee.y) + 3.5))
+    hock = knee - fwd * 4.6 + outd * 1.6
+    hock.z = gz(hock.x, hock.y) + 1.1
+    foot = hock + fwd * 1.8 + outd * 0.6
+    foot.z = gz(foot.x, foot.y) + 0.75
+    thigh = resample([tuple(hip), tuple(hip.lerp(knee, 0.45) + outd * 0.3 + Vector((0, 0, 0.6))), tuple(knee)], 0.4)
+    nt = len(thigh) - 1
+    radii = [3.0 - 1.1 * (i / nt) + 0.35 * math.sin(math.pi * min(1.0, 1.6 * i / nt)) for i in range(nt + 1)]
+    _LEG[sgn] = dict(hip=hip, knee=knee, hock=hock, foot=foot, fwd=fwd, outd=outd, thigh=thigh, radii=radii)
+    return _LEG[sgn]
+
+
+def hind_leg(b, sgn):
+    """A hind leg folded under him as he lies (a resting lizard's): the thigh out of its muscle on the flank, the
+    knee forward beside the belly, the shin back down, the foot flat on the gold with four clawed toes forward."""
+    sk = leg_skeleton(sgn)
+    hip, knee, hock, foot, fwd, outd = sk['hip'], sk['knee'], sk['hock'], sk['foot'], sk['fwd'], sk['outd']
+    thigh = sk['thigh']
+    ptube(b, 'scales', [tuple(q) for q in thigh], sk['radii'], n=16)
+    shin = resample([tuple(knee), tuple(knee.lerp(hock, 0.5) + outd * 0.3 + Vector((0, 0, 0.3))), tuple(hock)], 0.4)
+    ns = len(shin) - 1
+    ptube(b, 'scales', [tuple(q) for q in shin], [1.95 - 0.85 * i / ns + 0.25 * g(i / ns, 0.12) for i in range(ns + 1)],
+          n=14)
+    met = resample([tuple(hock), tuple(foot)], 0.35)
+    ptube(b, 'scales', [tuple(q) for q in met], [1.15 - 0.15 * i / (len(met) - 1) for i in range(len(met))], n=12)
+    for k in range(4):
+        a = (-0.35 + 0.33 * k) * sgn
+        d = (fwd * math.cos(a) + outd * math.sin(a)).normalized()
+        base = foot + d * 0.7
+        tip = base + d * 2.3
+        tip.z = gz(tip.x, tip.y) + 0.45
+        base.z = max(base.z, gz(base.x, base.y) + 0.55)
+        toe = resample([tuple(base), tuple(tip)], 0.4)
+        ptube(b, 'scales', [tuple(q) for q in toe], [0.58] * (len(toe) - 1) + [0.42], n=8)
+        claw(b, Vector(toe[-1]), d, 1.6, 0.4)
+
+
+def dorsal_spikes(b):
+    """Spikes along the spine from the nape to the tail's tip, biggest over the shoulders, raked back."""
+    sn = 2.0
+    while sn < SECT[-1][0] - 2:
+        p, t, side, up, s2 = at_s(sn)
+        rw, rh = keyed(SECT, s2)
+        top = p + up * (rh * 1.08)
+        hgt = max(0.4, 0.55 * rh) * (1.0 + 0.25 * math.sin(sn * 0.7))
+        tipp = top + up * hgt + t * hgt * 0.7
+        tube(b, 'horn', [tuple(top - up * 0.3), tuple(top + up * hgt * 0.5 + t * hgt * 0.15), tuple(tipp)],
+             [max(0.18, 0.28 * rh), max(0.1, 0.14 * rh), 0.02], n=7, tip=True)
+        sn += max(1.3, 0.45 * rh + 0.9)
+
+
+def build_limbs(b):
+    scale_palette()
+    wing_palette()
+    b.tiny_px = 0
+    b.ao_distance = 4.0
+    b.emboss = dict(k=1.3)
+    right_wing(b)
+    hind_leg(b, 1)
+    hind_leg(b, -1)
+    dorsal_spikes(b)
 
 
 def build_crust(b):
@@ -1170,30 +1474,105 @@ def build_crust(b):
                       M=Matrix.Translation(q - nrm * 0.02) @ R, smooth=True)
 
 
-# --------------------------------------------------------------------------- the rig (still for now)
-# 2026-11-26: the first in-game test drew the static part but NOT the skinned model when every mesh was bound only to
-# the root of a one-bone skeleton with no curve. Now exactly Treebeard's proven layout: a root and a child bone that
-# carries every vertex, driven by a real rotation curve (held still until the animations come).
-BONES = [('eyeroot', None, (0.0, 0.0, 0.0)), ('eyepivot', 'eyeroot', (0.0, 8.0, 26.0))]
+# --------------------------------------------------------------------------- the rig: he BREATHES (v9)
+# The user (2026-11-29): "the model of his body slowly expands and contracts, to depict his breathing ... not too fast,
+# a huge dragon with big lung capacity; a 10 seconds loop of breath-in breath-out". ANIMATED: the dragon (body, head,
+# limbs, left wing) is ONE skinned model of four meshes laid out exactly like Treebeard's (proven in game: one static
+# model, then one skinned model of several meshes with blended 4-weight skinning, a root and child bones on real
+# curves); the gold stays the static model. ANIMATED = False rebuilds the approved v8 layout (everything static).
+#
+# Breathing = a smooth EXPANSION FIELD: every vertex moves out of his ribcage along the hide's outward direction (up
+# on his back, out on his flanks; the belly on the gold only spreads sideways), by BREATH at full breath over the
+# ribcage, fading to nothing at the neck root and behind the hips, and with the distance off the hide for what hangs
+# on him (spikes and the folded wing ride on it; the legs' feet and the spread wing's far parts stay on the coins).
+# Skinning can only blend bone transforms, so the field is built from five TRANSLATION bones, one per world direction
+# (+x, -x, +y, -y, +z), each moving BREATH_M at full breath on a D3K8uC8u position curve (the format proven in game on
+# Bag End's puffs): a vertex that should move by d gets weights |d.x| / M on the x bone of d.x's sign, and so on, the
+# rest on the still bone; sum w_i * move_i = d exactly (up to the 8-bit weights: ~0.01 units).
+ANIMATED = True
+LOOP = 10.0
+SPANS = 10
+BREATH = 1.25                        # in-game units: how far the top of his ribcage rises at the full breath
+BREATH_M = 2.2                       # how far each direction bone moves at the full breath
+_C = (0.0, 4.0, 18.0)                # the direction bones' rest position (his chest; only their moves matter)
+BONES = [('eyeroot', None, (0.0, 0.0, 0.0)), ('eyepivot', 'eyeroot', (0.0, 8.0, 26.0)),
+         ('brxp', 'eyeroot', _C), ('brxn', 'eyeroot', _C), ('bryp', 'eyeroot', _C), ('bryn', 'eyeroot', _C),
+         ('brz', 'eyeroot', _C)]
 MOTIONS = {'eyepivot': lambda t: (0.0, 0.0, 0.0)}
 
 
+def breath(t):
+    """0 (out) .. 1 (full) over the 10 s loop: a slow deep breath in (4.2 s), a moment held full, a longer breath out
+    that starts quicker and settles (4.3 s), a rest before the next; smooth (C1) everywhere, also across the loop."""
+    t %= LOOP
+    if t < 4.2:
+        return 0.5 - 0.5 * math.cos(math.pi * t / 4.2)
+    if t < 4.9:
+        return 1.0
+    if t < 9.2:
+        v = ((t - 4.9) / 4.3) ** 0.8
+        return 1.0 - v * v * (3 - 2 * v)
+    return 0.0
+
+
+POSITIONS = {'brxp': lambda t: (BREATH_M * breath(t), 0.0, 0.0), 'brxn': lambda t: (-BREATH_M * breath(t), 0.0, 0.0),
+             'bryp': lambda t: (0.0, BREATH_M * breath(t), 0.0), 'bryn': lambda t: (0.0, -BREATH_M * breath(t), 0.0),
+             'brz': lambda t: (0.0, 0.0, BREATH_M * breath(t))}
+
+
+def breath_amp(sn):
+    """0 at the neck root, 1 over the ribcage (s 30..54), fading to 0 behind the hips (s 70)."""
+    return smooth((sn - 19.0) / 11.0) * (1.0 - smooth((sn - 54.0) / 16.0))
+
+
+FADE = {'body': (99.0, 1.0), 'limbs': (3.0, 7.0), 'wing': (3.0, 7.0)}  # limbs = wing: what touches moves alike     # (distance off the hide, fade length)
+
+
+def breath_disp(q, fade):
+    """The vertex's move at the full breath (in-game units)."""
+    p, t, side, up, sn, phi, dist = body_local(q)
+    a = breath_amp(sn)
+    if a <= 0.0:
+        return Vector((0.0, 0.0, 0.0))
+    a *= 1.0 - smooth((dist - fade[0]) / fade[1])
+    return (up * max(0.0, math.cos(phi)) + side * (0.8 * math.sin(phi))) * (a * BREATH)
+
+
 def weights(res, suffix):
-    return [[('eyepivot', 1.0)] for _ in res.verts]
+    out = []
+    for v in res.verts:
+        if suffix == 'head':          # still (a hair on brz: every mesh binds more than one bone, like Treebeard's)
+            out.append([('eyepivot', 0.97), ('brz', 0.03)])
+            continue
+        d = breath_disp(Vector(v[0]), FADE[suffix])
+        ws = [(bn, c / BREATH_M) for bn, c in (('brxp', d.x), ('brxn', -d.x), ('bryp', d.y), ('bryn', -d.y),
+                                               ('brz', d.z)) if c > 1e-4]
+        tot = sum(w for _, w in ws)
+        if tot > 1.0:
+            ws = [(bn, w / tot) for bn, w in ws]
+            tot = 1.0
+        out.append([('eyepivot', 1.0 - tot)] + ws if tot < 1.0 else ws)
+    return out
 
 
-DRAGON_PARTS = [                     # the dragon version's skinned meshes (kept for later)
+DRAGON_PARTS = [                     # v2's skinned meshes (kept for the record; the hoard is static since v3)
     ('pile', build_pile, 2048), ('treasure', build_treasure, 2048), ('body', build_body, 2048),
-              ('head', build_head, 2048), ('limbs', build_limbs, 2048)]
+    ('head', build_head, 2048), ('limbs', build_limbs, 2048)]
 
-STATIC_PARTS = [('gold', build, 2048), ('body', build_body, 2048), ('head', build_head, 2048),
-                ('limbs', build_limbs, 2048), ('wing', build_wing, 2048)]
+EYE_AO = 32
+if ANIMATED:
+    SKIN_PARTS = [('body', build_body, 2048), ('head', build_head, 2048), ('limbs', build_limbs, 2048),
+                  ('wing', build_wing, 2048)]
+else:
+    STATIC_PARTS = [('gold', build, 2048), ('body', build_body, 2048), ('head', build_head, 2048),
+                    ('limbs', build_limbs, 2048), ('wing', build_wing, 2048)]
 # 2026-11-26: the belly crust (build_crust) is out: in game its gems and coin bits read as 'jelly beans' (the user).
 
 PREVIEW = [((-4, -58, 38), (-4, -18, 18), 44),            # the head on the gold
            ((-14, -37, 15), (-9.4, -27.9, 7.2), 34),      # the closed eye, close
-           ((10, -60, 50), (2, 2, 22), 38),               # the belly turned to the camera
+           ((10, -60, 50), (2, 2, 22), 38),               # his back, the folded right wing behind
            ((70, -45, 50), (8, 0, 20), 36),               # the wing and the hind leg from the south-east
            ((-70, -40, 55), (-6, 0, 18), 36),             # from the south-west
-           ((2, -62, 46), (2, -12, 10), 40)]              # the left wing spread on the gold
+           ((2, -62, 46), (2, -12, 10), 40),              # the left wing spread on the gold
+           ((0, -118, 100), (0, -6, 8), 36)]              # all of him, from the game's angle
 PREVIEW_EYE = [((0, -220, 190), (0, 0, 10), 38)]

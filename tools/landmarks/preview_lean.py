@@ -102,13 +102,19 @@ def main():
     def opt(k, d):
         return argv[argv.index(k) + 1] if k in argv else d
     name = [a for a in argv if not a.startswith('--') and a not in
-            (opt('--times', None), opt('--view', None), opt('--scale', None))][0]
+            (opt('--times', None), opt('--view', None), opt('--scale', None), opt('--cam', None))][0]
     scale = float(opt('--scale', 0.25))
     anim = Animation(os.path.join(OUT, name + '_Idle.gr2'))
     T = anim.duration
     times = [float(x) for x in opt('--times', ','.join('%g' % (T * i / 8) for i in range(8))).split(',')]
     views = {'side': ((150.0, -6.0, 58.0), (0.0, 0.0, 54.0), 40), 'game': ((0.0, -150.0, 130.0), (0.0, 0.0, 52.0), 42)}
     which = ['side', 'game'] if opt('--view', 'both') == 'both' else [opt('--view', 'both')]
+    if opt('--cam', None):          # custom views: "x,y,z,tx,ty,tz,lens;..." (in-game units), named cam0, cam1...
+        which = []
+        for i, c in enumerate(opt('--cam', None).split(';')):
+            v = [float(x) for x in c.split(',')]
+            views['cam%d' % i] = (tuple(v[0:3]), tuple(v[3:6]), v[6])
+            which.append('cam%d' % i)
     meshes = read_meshes(os.path.join(OUT, name + '.gr2'))
     # scene: one object per mesh, its baked texture
     bpy.ops.wm.read_factory_settings(use_empty=True)

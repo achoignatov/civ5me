@@ -249,10 +249,17 @@ IMPROVEMENTS = [
     # the bare patch in the hollow of his left breast, "wings folded like an immeasurable bat", the huge coiled tail with
     # its tip by his snout; the film's wyvern anatomy and umber-red hide with ember flecks (screenshots/smaug-awake.png).
     # About +-73 x (-83..+77), 42 high.
+    # v9 (2026-11-29, the user: "make the sleeping Smaug look realistic and alive"): he lies ON HIS BELLY; both wings
+    # are one bat-like skin each (bones raised out of the membrane, shoulders and thighs part of his hide, the left
+    # wing's membrane reaching his knee); HE BREATHES: the dragon is ONE SKINNED MODEL of four meshes (body, head,
+    # limbs, left wing; Treebeard's proven layout) whose ribcage swells and settles on a 10 s loop (smaug.breath),
+    # moved by five translation bones on D3K8uC8u position curves; the gold stays the static model.
+    # smaug.ANIMATED = False rebuilds the v8 layout (all static: then textures _2.._5 and no animation).
     dict(key='SMAUG', minor='MINOR_CIV_MECS_SMAUGS_LAIR', title="Smaug's Lair", dir='Smaug',
          gr2='MEC_LM_Smaug.gr2',
          textures=['Generic_Grey_8.dds', 'MEC_LM_Smaug_DIFF.dds', 'MEC_LM_Smaug_SREF.dds'] +
-                  ['MEC_LM_Smaug_%d_%s.dds' % (k, t) for k in (2, 3, 4, 5) for t in ('DIFF', 'SREF')],
+                  ['MEC_LM_Smaug_Eye%s_%s.dds' % (k, t) for k in ('', '2', '3', '4') for t in ('DIFF', 'SREF')],
+         animation=('MEC_LM_Smaug_Idle.gr2', 'Idle'),
          scale=0.25,
          name_keys=['TXT_KEY_CITYSTATE_MECS_SMAUGS_LAIR'],
          aliases=["Smaug's Lair", 'Smaug']),
