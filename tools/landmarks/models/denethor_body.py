@@ -32,6 +32,9 @@ def palette():
     blib.PALETTE['dSkin'].update(scale=0.05, cavity=0.8, lava=dict(crust, scale=0.13, width=0.016, hot=0.6,
                                                                    mask_scale=0.04, halo=0.3, warp=0.5,
                                                                    fine=(0.2, 0.04, 0.1), bump=0.15))
+    for nm in ('dSkirt', 'dSleeve'):                     # the same burning cloth (own names: the skin weights)
+        material(nm, h('17120f'), h('231b16'), spec=0.18, refl=12)
+        blib.PALETTE[nm].update(dict(blib.PALETTE['dRobe']))
     material('dHair', h('8d8780'), h('6f6963'), spec=0.3, refl=20)
     blib.PALETTE['dHair'].update(scale=0.04, cavity=0.6)
     material('dLegs', h('1c1613'), h('261d18'), spec=0.2, refl=12)
@@ -112,11 +115,12 @@ def sculpt():
         F.add(_cone(an + np.array([0, -0.01, -0.012]), to + np.array([0, -0.004, -0.002]), 0.032, 0.022),
               0.012 * H)                                                                   # instep
         F.add(_ell(to + np.array([0, -0.028, -0.002]), (0.027, 0.036, 0.014)), 0.01 * H)  # toes
-    # the tunic: fitted on the trunk (a fold of cloth over the belt), its skirt flaring a little to mid-thigh
-    for z, rx_, ry_ in ((0.57, 0.088, 0.068), (0.53, 0.093, 0.07), (0.49, 0.098, 0.074), (0.455, 0.103, 0.077)):
-        F.add(_ell((0, 0.008, z), (rx_, ry_, 0.04)), 0.012 * H)
-    F.add(sdf.rbox(np.array([0, 0.006, 0.595]) * H, np.array([0.086, 0.066, 0.011]) * H, rad=0.01 * H),
-          0.003 * H)                                                                       # belt
+    # the robe on the trunk (the cloth over the chest, the back, the belly), a high collar and a broad sash; the
+    # skirt and the sleeves are cloth shells of their own (robe_skirt, robe_sleeve: v2, 2026-11-30)
+    F.add(_ell((0, 0.006, 0.62), (0.092, 0.07, 0.07)), 0.012 * H)
+    F.add(_cone((0, 0.014, 0.795), (0, 0.012, 0.84), 0.05, 0.042), 0.012 * H)                # collar
+    F.add(sdf.rbox(np.array([0, 0.006, 0.585]) * H, np.array([0.097, 0.075, 0.02]) * H, rad=0.012 * H),
+          0.004 * H)                                                                       # sash
     F.intersect(sdf.rbox(np.array([0, 0, 0.6]) * H, np.array([0.5, 0.5, 0.6]) * H, rad=0.001))   # nothing below 0
     V, T = F.mesh()
     V, T = sdf.drop_small(V, T)
@@ -132,7 +136,7 @@ def material_of(p):
     legs = z < 0.42
     out[legs] = 'dLegs'
     out[z < 0.15] = 'dBoot'
-    out[(np.abs(z - 0.595) < 0.013) & (r_tunic < 0.12)] = 'dBelt'
+    out[(np.abs(z - 0.585) < 0.019) & (r_tunic < 0.125)] = 'dBelt'
     head = z > 0.875
     face = head & (y < -0.012) & (z < 0.985)
     out[head] = 'dHair'
@@ -147,6 +151,82 @@ def material_of(p):
     return out
 
 
+def _shell(rings, closed=True, thick=0.007 * H):
+    """A cloth shell from rings of points (outer surface, first ring = the attached edge): the inner surface offset
+    inwards by the cloth's thickness, the free edge rolled over (a hem), the attached edge closed too. Returns
+    (V, F) (quads). Both faces of the cloth are real geometry: the inside shows when the cloth swings open."""
+    R = np.array(rings, float)                     # (m, n, 3)
+    m, n, _ = R.shape
+    c = R.mean(1, keepdims=True)
+    inward = c - R
+    inward /= np.linalg.norm(inward, axis=2, keepdims=True) + 1e-12
+    Rin = R + inward * thick
+    V = np.concatenate([R.reshape(-1, 3), Rin.reshape(-1, 3)])
+    off = m * n
+    F = []
+    nn = n if closed else n - 1
+    for i in range(m - 1):
+        for j in range(nn):
+            a, b_, c_, d = i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j
+            F.append((a, d, c_, b_))                                  # outer (facing out)
+            F.append((off + a, off + b_, off + c_, off + d))          # inner (facing in)
+    for i in (0, m - 1):                                              # the edges: join outer and inner
+        for j in range(nn):
+            a, b_ = i * n + j, i * n + (j + 1) % n
+            F.append((a, b_, off + b_, off + a) if i == m - 1 else (a, off + a, off + b_, b_))
+    return V, F
+
+
+def robe_skirt():
+    """The skirt of the robe, from under the sash to mid-calf: an elliptical bell flaring down, hanging in folds
+    that deepen towards the hem (13 round the body, drifting a little with the height), the hem itself uneven."""
+    rings = []
+    m, n = 26, 84
+    z0, z1 = 0.592, SKIRT_HEM
+    for i in range(m):
+        u = i / (m - 1)
+        z = z0 + (z1 - z0) * u
+        rx_ = np.interp(u, [0, 0.12, 0.35, 1.0], [0.096, 0.112, 0.128, 0.172])
+        ry_ = np.interp(u, [0, 0.12, 0.35, 1.0], [0.075, 0.088, 0.1, 0.142])
+        amp = 0.002 + 0.016 * u ** 1.4
+        ring = []
+        for j in range(n):
+            th = 2 * math.pi * j / n
+            fold = amp * (math.sin(13 * th + 0.9 * u) + 0.35 * math.sin(7 * th + 2.1) * u)
+            zz = z + (0.012 * math.sin(5 * th + 1.3) + 0.006 * math.sin(11 * th)) * u ** 3
+            ring.append(((rx_ + fold) * math.sin(th), 0.006 - (ry_ + fold) * math.cos(th), zz))
+        rings.append(ring)
+    return _shell(rings)
+
+
+SKIRT_HEM = dn.SKIRT_HEM_Z / H
+
+
+def robe_sleeve(s):
+    """A wide bell sleeve from the shoulder to past the wrist: it widens towards the cuff and hangs in folds."""
+    d = dn.ARM_DIR[s]
+    sh, wr = dn.REST['uarm_' + s] / H, dn.REST['hand_' + s] / H
+    e1 = np.cross(d, np.array([0.0, -1.0, 0.0]))
+    e1 /= np.linalg.norm(e1)
+    e2 = np.cross(d, e1)
+    L = float(np.linalg.norm(wr - sh)) + 0.012
+    rings = []
+    m, n = 18, 36
+    for i in range(m):
+        u = i / (m - 1)
+        cpt = sh + d * (L * u - 0.01)
+        r = np.interp(u, [0, 0.45, 0.62, 1.0], [0.048, 0.044, 0.052, 0.082])
+        amp = 0.0015 + 0.007 * u ** 1.5
+        ring = []
+        for j in range(n):
+            th = 2 * math.pi * j / n
+            rr = r + amp * math.sin(7 * th + 1.7 * u)
+            sag = 0.012 * u ** 2 * max(0.0, -math.sin(th))            # the cuff's lower lip hangs a little
+            ring.append(tuple(cpt + e1 * rr * math.cos(th) + e2 * rr * math.sin(th) - np.array([0, 0, sag])))
+        rings.append(ring)
+    return _shell(rings, thick=0.005 * H)
+
+
 def build(b):
     """Into a blib Builder, at BIND (authoring units)."""
     palette()
@@ -157,7 +237,14 @@ def build(b):
     def mats(cen):
         return list(material_of((cen - off) / H))
     sdf.add_to_builder(b, Vd + off, Td, mats, hires=(V + off, T))
-    print('  Denethor: %d verts / %d tris (sculpt %d tris)' % (len(Vd), len(Td), len(T)))
+    nv = len(Vd)
+    for name, (Vs, Fs) in [('dSkirt', robe_skirt())] + [('dSleeve', robe_sleeve(s_)) for s_ in 'lr']:
+        Vw = Vs * H + off
+        b.add([tuple(p) for p in Vw], Fs, name, smooth=True)
+        tris = np.array([t for f in Fs for t in ((f[0], f[1], f[2]), (f[0], f[2], f[3]))])
+        b.hires.append((Vw, tris))
+        nv += len(Vs)
+    print('  Denethor: %d verts (body %d) / sculpt %d tris' % (nv, len(Vd), len(T)))
 
 
 # --------------------------------------------------------------------------------------------- skin weights
@@ -173,10 +260,8 @@ def segments():
     seg('neck', R['neck'], R['head'])
     seg('head', R['head'], dn.HEAD_TOP)
     for s in 'lr':
-        seg('clav_' + s, R['clav_' + s], R['uarm_' + s])
         seg('uarm_' + s, R['uarm_' + s], R['farm_' + s])
-        seg('farm_' + s, R['farm_' + s], R['hand_' + s])
-        seg('hand_' + s, R['hand_' + s], R['hand_' + s] + dn.ARM_DIR[s] * dn.HAND_LEN)
+        seg('farm_' + s, R['farm_' + s], R['hand_' + s] + dn.ARM_DIR[s] * dn.HAND_LEN)    # the hand rides along
         seg('thigh_' + s, R['thigh_' + s], R['shin_' + s])
         seg('shin_' + s, R['shin_' + s], R['foot_' + s])
         seg('foot_' + s, R['foot_' + s] + dn.HEEL_PT, R['toe_' + s])
@@ -195,7 +280,7 @@ for _b, _p in dn.PARENT.items():
     CHILDREN.setdefault(_p, []).append(_b)
 
 
-def weights(points):
+def weights(points, mats=None):
     """[[(bone, w)]] for points (N x 3, authoring units at BIND): nearest-bone skinning blended over the joints
     (each vertex: its nearest bone with its parent and children, by inverse distance), limbs of one side never
     pulling the other's flesh, the tunic's skirt shared between the hips and the thigh of its side."""
@@ -214,7 +299,7 @@ def weights(points):
     for j, n in enumerate(names):
         if n.startswith('thigh'):
             D[zc > 0.53, j] = 9.0
-        if n.startswith('uarm') or n.startswith('clav'):
+        if n.startswith('uarm'):
             D[(np.abs(P[:, 0]) < 0.075) & (zc < 0.8), j] = 9.0
     out = []
     idx = {n: i for i, n in enumerate(names)}
@@ -227,15 +312,31 @@ def weights(points):
         w = (ds.min() / ds) ** 10
         w = w / w.sum()
         ws = sorted(zip(cand, w), key=lambda x: -x[1])[:4]
-        # the skirt of the tunic (below the hips' flesh, around the thighs): hips + thigh of its side
         x, y, z = P[i]
-        if 0.4 < z < 0.55 and math.hypot(x, y) > 0.06:
-            f = min(1.0, max(0.0, (0.55 - z) / 0.13))           # 0 at the hips, 1 at the hem
-            sx = min(1.0, max(0.0, 0.5 + x / 0.1))              # 1: left, 0: right, shared in the middle
-            # cloth hangs from the hips: the front of the skirt follows the thighs a little (the knee drive lifts
-            # it), the back and sides hardly (a thigh swinging back must not drag a flap out behind him)
-            front = min(1.0, max(0.0, -y / 0.06))
-            k = 0.45 * f * (0.35 + 0.65 * front)
-            ws = [('hips', 1 - k), ('thigh_l', k * sx), ('thigh_r', k * (1 - sx))]
+        mt = mats[i] if mats is not None else None
+        if mt == 'dSkirt':                       # the robe's skirt: the hips at the sash, the panels down the cloth
+            th = math.atan2(x, -(y - 0.006))
+            u = min(1.0, max(0.0, (0.592 - z) / (0.592 - SKIRT_HEM)))
+            w_sk = smooth01((u - 0.04) / 0.5)
+            pf, pb = max(0.0, math.cos(th)) ** 2, max(0.0, -math.cos(th)) ** 2
+            pl, pr = max(0.0, math.sin(th)) ** 2, max(0.0, -math.sin(th)) ** 2
+            ws = [('hips', 1 - w_sk), ('skirt_f', w_sk * pf), ('skirt_b', w_sk * pb), ('skirt_l', w_sk * pl),
+                  ('skirt_r', w_sk * pr)]
+            ws = sorted(ws, key=lambda q: -q[1])[:4]
+        elif mt == 'dSleeve':                    # the sleeve: upper arm / forearm (and the chest at the shoulder)
+            sd = 'l' if x > 0 else 'r'
+            d_u, t_u = _dist(P[i:i + 1], dn.REST['uarm_' + sd] / H, dn.REST['farm_' + sd] / H)
+            d_f, t_f = _dist(P[i:i + 1], dn.REST['farm_' + sd] / H, dn.REST['hand_' + sd] / H + dn.ARM_DIR[sd] * 0.1)
+            if d_u[0] < d_f[0] or t_f[0] <= 0.0:
+                k = smooth01((t_u[0] - 0.75) / 0.25) * 0.5
+                ws = [('chest', max(0.0, 0.3 - t_u[0]) / 0.3 * 0.4), ('uarm_' + sd, 1 - k), ('farm_' + sd, k)]
+            else:
+                k = smooth01(t_f[0] / 0.15) * 0.5 + 0.5
+                ws = [('uarm_' + sd, 1 - k), ('farm_' + sd, k)]
         out.append([(n, float(w)) for n, w in ws if w > 1e-3])
     return out
+
+
+def smooth01(u):
+    u = min(1.0, max(0.0, u))
+    return u * u * (3 - 2 * u)

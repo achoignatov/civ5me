@@ -151,6 +151,8 @@ def main():
     pairs = re.findall(r'event="([^"]+)" bone="([^"]+)"', trig)
     by_name = {e['name']: e for e in EFFECTS.values()}
     fx = []
+    if '--nofire' in argv:
+        pairs = []
     for ev, bone in pairs:
         e = by_name[ev]
         txt = open(os.path.join(OUT, e['file'])).read()

@@ -73,11 +73,20 @@ TIP_PT = np.array([0.0, -0.052 * H, -0.012 * H])              # toe tip from the
 
 PARENT = {'mover': 'root', 'hips': 'mover', 'spine': 'hips', 'chest': 'spine', 'neck': 'chest', 'head': 'neck'}
 for _s in 'lr':
-    PARENT.update({'clav_' + _s: 'chest', 'uarm_' + _s: 'clav_' + _s, 'farm_' + _s: 'uarm_' + _s,
-                   'hand_' + _s: 'farm_' + _s, 'thigh_' + _s: 'hips', 'shin_' + _s: 'thigh_' + _s,
-                   'foot_' + _s: 'shin_' + _s, 'toe_' + _s: 'foot_' + _s})
+    PARENT.update({'uarm_' + _s: 'chest', 'farm_' + _s: 'uarm_' + _s, 'thigh_' + _s: 'hips',
+                   'shin_' + _s: 'thigh_' + _s, 'foot_' + _s: 'shin_' + _s, 'toe_' + _s: 'foot_' + _s})
+# v2 (2026-11-30, the robe): the skirt of his robe hangs from four PANEL bones on the hips (front, back, left, right),
+# driven by a little cloth simulation (Motion2._skirt); the 32-bone budget pays for them with the clavicles and wrists
+SKIRT = {'skirt_f': np.array([0.0, -1.0, 0.0]), 'skirt_b': np.array([0.0, 1.0, 0.0]),
+         'skirt_l': np.array([1.0, 0.0, 0.0]), 'skirt_r': np.array([-1.0, 0.0, 0.0])}   # outward, pelvis frame
+SKIRT_PIVOT = _j(0, 0.006, 0.565)
+SKIRT_HEM_Z = 0.13 * H
+SKIRT_HEM_R = {'skirt_f': 0.142 * H, 'skirt_b': 0.142 * H, 'skirt_l': 0.172 * H, 'skirt_r': 0.172 * H}
+for _k in SKIRT:
+    REST[_k] = SKIRT_PIVOT.copy()
+    PARENT[_k] = 'hips'
 BODY = ['hips', 'spine', 'chest', 'neck', 'head'] + [b + '_' + s for s in 'lr' for b in
-                                                     ('clav', 'uarm', 'farm', 'hand', 'thigh', 'shin', 'foot', 'toe')]
+                                                     ('uarm', 'farm', 'thigh', 'shin', 'foot', 'toe')] + list(SKIRT)
 # effect bones: children of the mover, never turning (flames always stream UP), following points of the body
 FX = {'fxhips': 'hips', 'fxchest': 'chest', 'fxhead': 'head', 'fxarml': 'farm_l', 'fxarmr': 'farm_r',
       'fxlegl': 'shin_l', 'fxlegr': 'shin_r', 'fxthil': 'thigh_l', 'fxthir': 'thigh_r'}     # 32 bones in all
@@ -248,7 +257,7 @@ def fk(mover, local):
     R['hips'] = local['hips']
     for b in BODY[1:]:
         p = PARENT[b]
-        R[b] = R[p] @ local[b]
+        R[b] = R[p] @ local.get(b, np.eye(3))
         W[b] = W[p] + R[p] @ (REST[b] - REST[p])
     return W, R
 
@@ -485,11 +494,11 @@ HIP_RUN = 0.468 * H                       # the pelvis (hips bone) over the grou
 BOB = 0.021 * H                           # its rise and fall, half
 TAKEOFF_T = 0.27                          # the takeoff stance
 TAKEOFF_ANGLE = math.radians(64.0)        # the pushing leg at toe-off, from the horizontal
-V_TAKEOFF = (1.05, 3.5)                   # (forward, up) units/s as he leaves the lookout
-DRIFT_TAU = 0.4                           # his forward drift dies away (the fall is straight down the prow's face)
+V_TAKEOFF = (1.0, 3.5)                     # (forward, up) units/s as he leaves the lookout
+DRIFT_TAU = 0.45                          # his forward drift dies away (the fall is straight down the prow's face)
 VT = 33.0                                 # terminal speed (units/s)
 HIDE_Z = -11.0                            # deep enough under the game's ground for the flames too
-FALL_YAW = math.radians(-18.0)             # how far he turns as he falls
+FALL_YAW = math.radians(-90.0)             # how far he turns as he falls
 SIDES = {'l': 1.0, 'r': -1.0}
 
 
@@ -996,14 +1005,12 @@ FWD = np.array([0.0, -1.0, 0.0])
 
 def arm_locals(s, flex, abd, elbow, twist, elev=0.0, prot=0.0, wrist=0.0):
     """Local rotations of one arm from angles (radians): shoulder flexion (forward +), abduction (out +), elbow
-    flexion, internal twist of the upper arm, clavicle elevation and protraction, wrist curl."""
+    flexion, internal twist of the upper arm. (v2: no clavicle or wrist bones; elev/prot/wrist are ignored.)"""
     sg = SIDES[s]
     d = rx(-flex) @ ry(-sg * abd) @ np.array([0.0, 0.0, -1.0])
     R_up = axis_angle(d, sg * twist) @ swing_to(ARM_DIR[s], d)
-    Rc = rz(-sg * prot) @ ry(-sg * elev)
     k = np.cross(ARM_DIR[s], FWD)
-    return {'clav_' + s: Rc, 'uarm_' + s: Rc.T @ R_up, 'farm_' + s: axis_angle(k, elbow),
-            'hand_' + s: axis_angle(k, wrist)}
+    return {'uarm_' + s: R_up, 'farm_' + s: axis_angle(k, elbow)}
 
 
 def leg_locals(s, flex, abd, knee, pf, rot=0.0):
@@ -1062,21 +1069,27 @@ class Motion2(Motion):
         return prm
 
     def fall_upper(self, t):
+        """Belly-down: back arched, head raised (he looks at the ground rushing up), arms flung out and clawing at
+        the air, never in step."""
         tau = t - self.t_TO
         n = self.noise
+        arch = smooth(tau / 1.0)
         prm = {'sy': 6.0 * D2R * n['spine'](0.8 * t), 'sr': 5.0 * D2R * math.sin(2 * math.pi * 0.47 * tau),
-               'sp': (-6.0 + 9.0 * math.sin(2 * math.pi * 0.9 * tau + 0.4)) * D2R, 'cy': 0.0, 'cr': 0.0,
-               'cp': (-3.0 + 6.0 * math.sin(2 * math.pi * 0.9 * tau + 1.0)) * D2R,
-               'hy': 18.0 * D2R * n['head_y'](t), 'hp': (-22.0 + 14.0 * math.sin(2 * math.pi * 0.6 * tau)) * D2R}
+               'sp': (-6.0 - 8.0 * arch + 5.0 * math.sin(2 * math.pi * 0.9 * tau + 0.4)) * D2R, 'cy': 0.0,
+               'cr': 0.0, 'cp': (-3.0 - 6.0 * arch + 4.0 * math.sin(2 * math.pi * 0.9 * tau + 1.0)) * D2R,
+               'hy': 16.0 * D2R * n['head_y'](t), 'hp': (-22.0 - 14.0 * arch + 10.0 * math.sin(2 * math.pi * 0.6 * tau)) * D2R}
         for s, ph in (('l', 0.0), ('r', 2.3)):
             w = 2 * math.pi * 0.85 * tau + ph
-            prm[s + 'f'] = (88.0 + 58.0 * math.sin(w)) * D2R
-            prm[s + 'a'] = (72.0 + 20.0 * math.sin(2 * math.pi * 0.63 * tau + 1.3 * SIDES[s])) * D2R
-            prm[s + 'e'] = (38.0 + 26.0 * math.sin(w + 1.6)) * D2R
+            f0, fa = 88.0 * (1 - arch) + 45.0 * arch, 58.0 * (1 - arch) + 40.0 * arch
+            prm[s + 'f'] = (f0 + fa * math.sin(w)) * D2R
+            # belly-down his arms claw forward and back, not straight out (the prow's face is a body-length away)
+            prm[s + 'a'] = (72.0 * (1 - arch) + 16.0 * arch + 8.0 * math.sin(2 * math.pi * 0.63 * tau +
+                                                                            1.3 * SIDES[s])) * D2R
+            prm[s + 'e'] = (38.0 + 24.0 * math.sin(w + 1.6)) * D2R
             prm[s + 't'] = (6.0 * math.sin(w + 0.7)) * D2R
-            prm[s + 'v'] = (14.0 + 10.0 * math.sin(w)) * D2R
+            prm[s + 'v'] = 0.0
             prm[s + 'p'] = 0.0
-            prm[s + 'w'] = (10.0 + 10.0 * math.sin(w + 2.0)) * D2R
+            prm[s + 'w'] = 0.0
         return prm
 
     def upper(self, t, Rh, prm, head_world=None):
@@ -1137,12 +1150,86 @@ class Motion2(Motion):
 
     # ------------------------------------------------------------------------------------------- the pose at t
     def pose(self, t):
+        """(pelvis, {bone: local rotation}): the body, then the robe's skirt panels."""
+        t = t % LOOP
+        P, L = self.pose_body(t)
+        L = dict(L)
+        L.update(self.skirt_at(t))
+        return P, L
+
+    def pose_body(self, t):
         t = t % LOOP
         if t < self.t_TO:
             return self.pose_ground(t)
         if t < self.t_gone:
             return self.pose_fall(t)
         return self.pose_hidden(t)
+
+    # ------------------------------------------------------------------------------------------- the robe's skirt
+    def skirt_at(self, t):
+        if not hasattr(self, '_sk'):
+            self._skirt()
+        ts, psi = self._sk
+        out = {}
+        for j, k in enumerate(SKIRT):
+            a = float(np.interp(t % LOOP, ts, psi[:, j]))
+            out[k] = axis_angle(np.cross(SKIRT[k], np.array([0.0, 0.0, 1.0])), a)
+        return out
+
+    def _skirt(self):
+        """Each panel swings about the hips (its angle psi, outwards +) as a damped pendulum (about 2 Hz, a little
+        under-damped: cloth sways and settles) towards where gravity and the wind of his motion would lay it (it
+        streams back as he runs, up behind him in the fall); it can never pass through his legs: the knees, shins and
+        heels push it out (hard constraint). Simulated over two loops (the second is kept: periodic)."""
+        dt = 1.0 / FPS
+        n = int(round(LOOP * FPS))
+        ts = np.arange(n + 1) * dt
+        up = np.array([0.0, 0.0, 1.0])
+        drop = SKIRT_PIVOT[2] - SKIRT_HEM_Z
+        a0 = {k: math.atan2(SKIRT_HEM_R[k], drop) for k in SKIRT}
+        clr = 0.05 * H
+        w0, zeta, k_air = 2 * math.pi * 1.9, 0.45, 0.0045
+        psi = np.zeros(len(SKIRT))
+        vel = np.zeros(len(SKIRT))
+        out = np.zeros((n + 1, len(SKIRT)))
+        prevP = None
+        for loop in range(2):
+            for i, t in enumerate(ts):
+                tt = t % LOOP
+                P, L = self.pose_body(tt)
+                W, R = fk(P - REST['hips'], L)
+                Rh = R['hips']
+                piv = W['hips'] + Rh @ (SKIRT_PIVOT - REST['hips'])
+                v = np.zeros(3) if prevP is None else (P - prevP) / dt
+                if np.linalg.norm(v) > 60.0:                        # the hidden jumps of the return: no wind
+                    v = np.zeros(3)
+                prevP = P
+                g = -up - v * np.linalg.norm(v) * k_air
+                gp = Rh.T @ g
+                pts = []
+                for sd in 'lr':
+                    th, sh, ft = W['thigh_' + sd], W['shin_' + sd], W['foot_' + sd]
+                    for q in (0.5 * (th + sh), sh, sh + 0.33 * (ft - sh), sh + 0.66 * (ft - sh), ft):
+                        pts.append(Rh.T @ (q - piv))
+                for j, k in enumerate(SKIRT):
+                    nrm = SKIRT[k]
+                    target = math.atan2(gp @ nrm, -(gp @ up)) if np.linalg.norm(gp) > 1e-6 else 0.0
+                    target = min(max(target, -0.12), 1.45)
+                    leg = -1.0
+                    for q in pts:
+                        hq = -(q @ up)
+                        if 0.03 * H < hq < drop * 1.05:
+                            leg = max(leg, math.atan2(q @ nrm + clr, hq) - a0[k])
+                    acc = w0 * w0 * (target - psi[j]) - 2 * zeta * w0 * vel[j]
+                    vel[j] += acc * dt
+                    psi[j] += vel[j] * dt
+                    if psi[j] < leg:                                # the legs push the cloth out
+                        vel[j] = max(vel[j], (leg - psi[j]) / dt * 0.5)
+                        psi[j] = leg
+                    psi[j] = min(psi[j], 1.5)
+                    out[i, j] = psi[j]
+        self._sk = (ts, out)
+
 
     def pose_ground(self, t):
         if t < self.t_N:
@@ -1169,24 +1256,33 @@ class Motion2(Motion):
         return P, L
 
     def fall_rot(self, t):
+        """v2 (the user: "he falls belly down, not feet down"): a twisting dive. He leaves the lookout leaning
+        forward (the push rotates him forward), pitches over through ~1.1 s to lie belly-down, spread on the air,
+        turning at the same time to face west-south-west so his legs trail along the prow's face, not into it;
+        then rocks a little about that attitude as his limbs flail."""
         tau = t - self.t_TO
         n = self.noise
-        pitch = (15.0 - 9.0 * smooth(tau / 0.9) + 6.0 * math.sin(2 * math.pi * 0.55 * tau + 0.3)
-                 - 6.0 * math.sin(0.3)) * D2R
-        yaw = FALL_YAW * smooth(tau / 2.8) + 5.0 * D2R * n['fl_y'](t)
-        roll = 10.0 * D2R * math.sin(2 * math.pi * 0.4 * tau)
+        p_in = 15.0 + 72.0 * smoother(tau / 1.15)                         # angular momentum from the push
+        rock = smooth((tau - 0.9) / 0.6)
+        pitch = (p_in + rock * (5.0 * math.sin(2 * math.pi * 0.42 * tau + 0.6) +
+                                3.0 * n['fl_p'](0.9 * t))) * D2R
+        yaw = FALL_YAW * smoother(tau / 1.2) + rock * 6.0 * D2R * n['fl_y'](t)
+        # rocking about his long axis, and leaning on his right side (north, the rock) as the fall goes on
+        roll = (rock * 9.0 * math.sin(2 * math.pi * 0.33 * tau + 1.1) + 4.0 * n['fl_r'](t)
+                + 18.0 * smooth((tau - 1.2) / 1.5)) * D2R
         R = rz(yaw) @ ry(roll) @ rx(pitch)
-        return slerp_m(self.R_TO, R, smooth(tau / 0.2)) if tau < 0.2 else R
+        return slerp_m(self.R_TO, R, smooth(tau / 0.15)) if tau < 0.15 else R
 
     def fall_legs(self, t):
+        """Belly-down: legs trailing, a little apart, kicking out of step (he is not a skydiver: he struggles)."""
         tau = t - self.t_TO
         L = {}
-        for s, ph in (('l', 0.0), ('r', math.pi)):
-            w = 2 * math.pi * 1.05 * tau + ph
-            L.update(leg_locals(s, (36.0 + 26.0 * math.sin(w)) * D2R,
-                                (12.0 + 7.0 * math.sin(2 * math.pi * 0.5 * tau + ph)) * D2R,
-                                max(8.0, 40.0 + 24.0 * math.sin(w + 0.35)) * D2R,
-                                (24.0 + 14.0 * math.sin(w + 0.6)) * D2R, (8.0 * SIDES[s]) * D2R))
+        for s, ph in (('l', 0.0), ('r', 2.6)):
+            w = 2 * math.pi * 0.95 * tau + ph
+            L.update(leg_locals(s, (8.0 + 22.0 * math.sin(w)) * D2R,
+                                (9.0 + 5.0 * math.sin(2 * math.pi * 0.45 * tau + ph)) * D2R,
+                                max(8.0, 38.0 + 28.0 * math.sin(w + 0.9)) * D2R,
+                                (30.0 + 12.0 * math.sin(w + 0.6)) * D2R, (10.0 * SIDES[s]) * D2R))
         return L
 
     def release(self, side):

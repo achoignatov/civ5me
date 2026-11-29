@@ -946,7 +946,7 @@ SKIN_PARTS = [('denethor', build_denethor, 1024)]
 
 
 def weights(res, suffix):
-    return _db.weights([v[0] for v in res.verts])
+    return _db.weights([v[0] for v in res.verts], getattr(res, 'vmat', None))
 
 
 def idle_samples(k):

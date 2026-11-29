@@ -432,6 +432,16 @@ are `TimedTrigger` files on bones listed in `BoneUsage` (as the stock gold mine 
     embers; lasting triggers, fScrollTime 600. v2 (the user: "MUCH MORE FLAME, ENGULF THE WHOLE BODY"): 5 effects,
     ~50 cards (`minas_tirith._cards`) on 9 bones (chest, hips, head, forearms, mid-thighs, mid-shins: 32 bones in all,
     the limit), three quarters of them in front of him. Still no animated cards: the flicker-free recipe.
+  - *v3 (2026-11-30): the ROBE and a BELLY-DOWN fall.* The skirt (to just above the ankles) and wide bell sleeves are
+    two-sided cloth SHELLS (`denethor_body.robe_skirt` / `robe_sleeve`: outer + inner surface, rolled hem, folds
+    deepening to the hem); the skirt hangs from four PANEL bones (`skirt_f/b/l/r`, weights by angle round the body,
+    the hips at the sash) driven by `Motion2._skirt`: a damped pendulum per panel (1.9 Hz, zeta 0.45) towards where
+    gravity + the wind of his motion lay it (streams back in the run, up behind him in the fall), pushed out by the
+    knees/shins/heels (hard constraint: never through his legs). The clavicle and wrist bones went to pay for the
+    panels (still 32). The fall: a twisting dive (pitch 15 -> 87 degrees over 1.15 s with the push's momentum, yaw
+    -90 so he lies along the prow's face, head west), back arched, head up, arms clawing forward/back (not out: the
+    face is north of him, the gatehouse roof south), legs trailing and kicking; `denethor_check` now also checks the
+    gatehouse roof (no part over it above z 14.3 before he is hidden).
   - *Build:* `build_skins` now takes `EXTRA_STATICS` + a module's `idle_samples`; `LM_CACHE=1` reuses the baked city
     (`build/landmarks/work/cache`), `LM_FAST=1` skips the big preview: a motion change rebuilds in ~25 s.
   - *Untested in game:* a 30-bone skinned figure beside five extra statics (Smaug v9's layout drew); 500-span rotation

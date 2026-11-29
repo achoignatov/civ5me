@@ -26,8 +26,8 @@ ENV = os.path.join(ROOT, 'build', 'landmarks', 'work', 'denethor_env.npz')
 OUTD = os.path.join(ROOT, 'build', 'landmarks', 'denethor')
 
 LINKS = [('hips', 'spine'), ('spine', 'chest'), ('chest', 'neck'), ('neck', 'head'), ('head', 'TOP')] + \
-    [(a + s, b + s) for s in ('_l', '_r') for a, b in (('chest', 'clav'), ('clav', 'uarm'), ('uarm', 'farm'),
-                                                       ('farm', 'hand'), ('hand', 'HAND'), ('hips', 'thigh'),
+    [(a + s, b + s) for s in ('_l', '_r') for a, b in (('chest', 'uarm'), ('uarm', 'farm'),
+                                                       ('farm', 'HAND'), ('hips', 'thigh'),
                                                        ('thigh', 'shin'), ('shin', 'foot'), ('foot', 'toe'),
                                                        ('toe', 'TIP'), ('foot', 'HEEL'))]
 
@@ -37,7 +37,8 @@ def joints(P, L):
     J = dict(W)
     J['TOP'] = W['head'] + R['head'] @ (dn.HEAD_TOP - dn.REST['head'])
     for s in 'lr':
-        J['hand_end_' + s] = W['hand_' + s] + R['hand_' + s] @ (dn.ARM_DIR[s] * dn.HAND_LEN)
+        J['hand_end_' + s] = W['farm_' + s] + R['farm_' + s] @ (dn.REST['hand_' + s] - dn.REST['farm_' + s] +
+                                                               dn.ARM_DIR[s] * dn.HAND_LEN)
         J['tip_' + s] = W['toe_' + s] + R['toe_' + s] @ dn.TIP_PT
         J['heel_' + s] = W['foot_' + s] + R['foot_' + s] @ dn.HEEL_PT
         J['ball_' + s] = W['foot_' + s] + R['foot_' + s] @ dn.BALL_PT
@@ -138,7 +139,7 @@ def measure(src, motion, fps=240):
             sgn = np.sign(np.cross(th, sh) @ hinge)
             kne.append((t, s, ang * (1 if sgn >= 0 else -1)))
             ua = J['farm_' + s] - J['uarm_' + s]
-            fa = J['hand_' + s] - J['farm_' + s]
+            fa = J['hand_end_' + s] - J['farm_' + s]
             elb.append((t, s, math.degrees(math.acos(np.clip(ua @ fa / np.linalg.norm(ua) / np.linalg.norm(fa),
                                                                 -1, 1)))))
             if t < motion.t_TO:
@@ -283,5 +284,8 @@ def fall_clearance(rec, motion):
                     worst = (dpt, (round(t, 2), a, b, np.round(p, 2)))
                 if dpt > 0:
                     hits.append(round(t, 2))
+    roof = [(round(t, 2), a) for t, J, W, R in rec if motion.t_TO < t < motion.t_hidden
+            for a, b in LINKS for p in link_pts(J, a, b) if p[1] < -30.3 and p[2] < 14.3 and abs(p[0]) < 3.0]
+    print('fall vs the gatehouse roof (before he is hidden): %d samples %s' % (len(roof), roof[:6]))
     print('fall vs the prow: deepest %.3f at %s; inside at %d samples %s' % (worst[0], worst[1], len(hits),
                                                                          sorted(set(hits))[:10]))
