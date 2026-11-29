@@ -287,13 +287,9 @@ EFFECTS = {
                            file='MEC_BagEndFlicker.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),   # Bag End's candles
     'PIPE_PUFFS': dict(name='ART_DEF_VEFFECT_MEC_PIPE_PUFFS', model='ART_DEF_MEFFECT_MEC_PIPE_PUFFS',
                        file='MEC_BagEndPuffs.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
-    # Smaug's snore (2026-11-29): the glow, the flame and the smoke of his breath out (puffs.py cards, file units)
-    'SMAUG_GLOW': dict(name='ART_DEF_VEFFECT_MEC_SMAUG_GLOW', model='ART_DEF_MEFFECT_MEC_SMAUG_GLOW',
-                       file='MEC_SmaugGlow.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
-    'SMAUG_FLAME': dict(name='ART_DEF_VEFFECT_MEC_SMAUG_FLAME', model='ART_DEF_MEFFECT_MEC_SMAUG_FLAME',
-                        file='MEC_SmaugFlame.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
-    'SMAUG_SMOKE': dict(name='ART_DEF_VEFFECT_MEC_SMAUG_SMOKE', model='ART_DEF_MEFFECT_MEC_SMAUG_SMOKE',
-                        file='MEC_SmaugSmoke.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
+    # Smaug's snore (2026-11-29, v13): one fume of smoke out of his snout as he breathes out (puffs.py cards, file units)
+    'SMAUG_FUME': dict(name='ART_DEF_VEFFECT_MEC_SMAUG_FUME', model='ART_DEF_MEFFECT_MEC_SMAUG_FUME',
+                       file='MEC_SmaugFume.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
     # the Balrog: the glow of his eyes and maw (glow.py), our animated flame tongues (flames.py) on the head, the
     # shoulders and each arm, and the stock Great Lighthouse fire on the head, arms and in the rift
     'BALROG_GLOW': dict(name='ART_DEF_VEFFECT_MEC_BALROG_GLOW', model='ART_DEF_MEFFECT_MEC_BALROG_GLOW',

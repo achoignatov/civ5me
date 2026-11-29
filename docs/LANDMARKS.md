@@ -362,6 +362,33 @@ are `TimedTrigger` files on bones listed in `BoneUsage` (as the stock gold mine 
   the breath, slowing, spreading, rising; ROUND most of their life and thinning quickly at the end: a card narrowed
   slowly reads as a vertical stripe). `build_skins` now writes triggers and effects for a module's `EFFECT_BONES` +
   `model_effects`; `preview_flames.py` takes `--cam` and `--t0` (it renders these effects from the written files).
+- ***Smaug v11: in step with the breath; a spray of smoke.*** v10's effects played during the BREATH IN in game: an
+  effect fired by a LASTING trigger at time 0 runs on its own clock from whenever the game creates it, which is not
+  tied to the landmark's idle loop. **To sync an effect with a model's animation, fire it with a TIMED trigger at that
+  moment of the idle loop** (`EFFECT_BONES` entries `(bone, key, time, duration)`; Smaug: 4.85 s = the breath out,
+  living 9.9 s so the old one is gone before the next breath fires a new one: every breath re-syncs); the effect's
+  time 0 is then that moment. `preview_flames.py` now starts each effect's clock at its trigger's time. Flames and
+  glow dropped (the user: smoke only); two jets (`MEC_SmaugSprayL/R`, 30 cards each): puffs shot out at up to 30
+  units/s, slowing (tau 0.5 s), fanning, rising, thinning in ~1.5 s; aimed east and up from the snout (the snout
+  points almost at the camera: a jet along it was foreshortened into a clump; the tail's tip lies just beyond it).
+  Pale additive smoke over bright gold has little contrast: strength 0.8.
+- ***Smaug v12: a STEADY jet.*** v11's spray flickered in game (the user's video `screenshots/snoring-flicker.mp4`:
+  groups of puffs vanishing for single frames, puffs jumping between spots): **fast per-card position/rotation curves
+  on a model effect are not played back reliably** (as the Balrog's animated flame cards). v12 uses only what is
+  smooth in game: the smoke MOVES IN THE SHADER (7 still cards with the stock fire material,
+  `flames.write_fire_quads` + `flames.jet_textures`: cloud bases streaked along the flow, jet silhouettes narrow at the
+  nostril and widening, the stock up-scroll = out of the nostril, speed 160, no embers, `fScrollTime` 600), and the
+  effect's BONE moves in the landmark's own idle (in step with the breathing by construction): the cards lie in planes
+  through the jet's axis (+x, east) facing the camera (elevation 50 degrees), so turning the bone about +x by
+  90 x (1 - open) narrows them all (90 = edge-on); while closed the bone is parked 20 units under the gold (moved
+  only while edge-on). Curve-fit lessons: acos(open) was too steep for the rotation curve (3.8 degrees off: use a
+  linear angle) and a 20-unit drop in 0.15 s too sharp for the 8-bit position curve (ramps 0.35 s).
+- ***Smaug v13: one fume.*** v12 in game: "for a fraction of a second several thin white plumes", nothing most of the
+  breath: hiding cards edge-on by turning their bone depends on the camera's exact angle (do not rely on it). Back to
+  v11's proven timing (timed trigger at the breath out) with Bag End's kind of puffs: `MEC_SmaugFume`, 24 large soft
+  cards (2.6-3.8 units) leaving the snout one after another through the breath out along ONE path (out over the tail,
+  ~9 units/s slowing, rising), so they overlap into a single fume; each opens over 0.3 s, stays round, thins over
+  0.8 s; yaw curves 300 spans (v11: 1200 spans, 0.08 s openings, 30 units/s, 60 cards = flicker). Strength 0.8.
 
 - ***`fScrollTime` is a model effect's loop length*** (found 2026-11-26 from the user's video `screenshots/flame2.mp4`:
   the Balrog's fire surged for 0.2 s exactly once a second, every set in sync). The game restarts a model effect every
@@ -430,7 +457,7 @@ for the houses round the tile centre, or let the landmark rise from a crag or wa
 | Easterlings | Rhûn (`MEC_RHUN`) | draft `easterlings.py` | To build |
 | Southrons | Harad (`MEC_HARAD`) | draft `southrons.py` | To build |
 | Umbar | Umbar (`MEC_UMBAR`) | draft `umbar.py` | To build |
-| (city-state) Smaug's Lair | Smaug's Lair (`TXT_KEY_CITYSTATE_MECS_SMAUGS_LAIR`, minor `MINOR_CIV_MECS_SMAUGS_LAIR`) | `smaug.py`, `Scale` 0.25, spills into the 6 neighbours | v1 and v2: the spills drew, the skinned model never did; v3 (the gold alone, one static mesh) drew, "PERFECT"; v4-v8 static dragon approved; v9 (belly-down, bat-wing skins, breathing skinned dragon) drew and liked in game; **v10 (faster breath out, stronger swell, head motion, snore glow/flame/smoke) installed** 2026-11-29, awaiting test |
+| (city-state) Smaug's Lair | Smaug's Lair (`TXT_KEY_CITYSTATE_MECS_SMAUGS_LAIR`, minor `MINOR_CIV_MECS_SMAUGS_LAIR`) | `smaug.py`, `Scale` 0.25, spills into the 6 neighbours | v1 and v2: the spills drew, the skinned model never did; v3 (the gold alone, one static mesh) drew, "PERFECT"; v4-v8 static dragon approved; v9 (belly-down, bat-wing skins, breathing skinned dragon) drew and liked in game; v10 snore played on the breath in; v11 spray in step but flickered; v12 edge-on jet barely showed; **v13 (one fume of slow large puffs, timed trigger) installed** 2026-11-29, awaiting test |
 | (city-state) Entwood | Entwood (`TXT_KEY_CITYSTATE_MECS_ENTWOOD`, minor `MINOR_CIV_MECS_ENTWOOD`) | `treebeard.py`, `Scale` 0.25, fits its hex | v1 size and sway approved; **v2 (detail) installed** 2026-11-25, awaiting test |
 
 The drafts in `tools/capitals/models/` are first-generation, low-detail scripts for the old pipeline: use them for

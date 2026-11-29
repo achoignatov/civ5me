@@ -260,7 +260,7 @@ IMPROVEMENTS = [
          textures=['Generic_Grey_8.dds', 'MEC_LM_Smaug_DIFF.dds', 'MEC_LM_Smaug_SREF.dds'] +
                   ['MEC_LM_Smaug_Eye%s_%s.dds' % (k, t) for k in ('', '2', '3', '4') for t in ('DIFF', 'SREF')],
          animation=('MEC_LM_Smaug_Idle.gr2', 'Idle'),
-         bones=['fxglow', 'fxflame', 'fxsmoke'],                  # v10: the snore (smaug.EFFECT_BONES)
+         bones=['fxfume'],                                         # v13: the snore (smaug.EFFECT_BONES)
          trigger=('FX_Triggers_MEC_LM_Smaug.ftsxml', 'MEC_LM_Smaug_Eye'),
          scale=0.25,
          name_keys=['TXT_KEY_CITYSTATE_MECS_SMAUGS_LAIR'],
@@ -306,10 +306,8 @@ VIS_EFFECTS = [
     ('ART_DEF_VEFFECT_MEC_PIPE_PUFFS', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_PIPE_PUFFS'),
     # Bag End: candlelight flickering in its windows (puffs.py cards: width = light), file units
     ('ART_DEF_VEFFECT_MEC_WINDOW_FLICKER', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_WINDOW_FLICKER'),
-    # Smaug's snore: glow, flame tongues and smoke of his breath out (puffs.py cards in file units, Scale 1.0)
-    ('ART_DEF_VEFFECT_MEC_SMAUG_GLOW', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_SMAUG_GLOW'),
-    ('ART_DEF_VEFFECT_MEC_SMAUG_FLAME', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_SMAUG_FLAME'),
-    ('ART_DEF_VEFFECT_MEC_SMAUG_SMOKE', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_SMAUG_SMOKE'),
+    # Smaug's snore: one fume of smoke out of his snout as he breathes out (puffs.py cards, file units, Scale 1.0)
+    ('ART_DEF_VEFFECT_MEC_SMAUG_FUME', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_SMAUG_FUME'),
     # the Balrog: the glow of the eyes and maw and the animated flame tongues are model effects in file units (Scale
     # 1.0); the stock Great Lighthouse fire on the head (blaze), arms and the rift, sized after the Eye's (blaze 2.5
     # at improvement Scale 0.5 round a ~21-unit Eye; the Balrog's head is ~30 units, at Scale 0.25). Tune in game.
@@ -375,10 +373,9 @@ VIS_MODELS = [('ART_DEF_MEFFECT_MEC_EYE_BEAM', 'MEC_EyeBeam.fxsxml'),      # fil
               ('ART_DEF_MEFFECT_MEC_CARN_CROWN', 'MEC_CarnDumCrown.fxsxml', BALROG_FIRE_LOOP),
               ('ART_DEF_MEFFECT_MEC_CARN_CLOUD', 'MEC_CarnDumCloud.fxsxml', BALROG_FIRE_LOOP),
               ('ART_DEF_MEFFECT_MEC_CARN_FOG', 'MEC_CarnDumFog.fxsxml', BALROG_FIRE_LOOP),
-              # Smaug's snore: loop = the breathing's 10 s, so each effect restarts with the torso's loop
-              ('ART_DEF_MEFFECT_MEC_SMAUG_GLOW', 'MEC_SmaugGlow.fxsxml', SMAUG_LOOP),
-              ('ART_DEF_MEFFECT_MEC_SMAUG_FLAME', 'MEC_SmaugFlame.fxsxml', SMAUG_LOOP),
-              ('ART_DEF_MEFFECT_MEC_SMAUG_SMOKE', 'MEC_SmaugSmoke.fxsxml', SMAUG_LOOP)]
+              # Smaug's snore: fired at each breath out for 9.9 s; fScrollTime 10 = longer than that (it never
+              # restarts itself: each breath's trigger starts it afresh; v11 proved this in step in game)
+              ('ART_DEF_MEFFECT_MEC_SMAUG_FUME', 'MEC_SmaugFume.fxsxml', SMAUG_LOOP)]
 
 # ----- test switches (all off in a release) -------------------------------------------------------------------
 # A key of IMPROVEMENTS: EVERY city and city-state gets that landmark, ignoring the names (render tests).

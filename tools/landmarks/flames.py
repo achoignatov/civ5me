@@ -832,3 +832,144 @@ def write_fire(out_dir, name, tongues, bases, masks):
 def zlib_crc(s):
     import zlib
     return zlib.crc32(s.encode()) & 0xffff
+
+
+# --------------------------------------------------------------------------- a JET of smoke (Smaug's snore, v12)
+def jet_masks(seeds=(61, 62, 63, 64)):
+    """Silhouettes for a JET of smoke blown out of a nostril (the texture's bottom = the nostril, its top = the far
+    end, the stock fire's upward scroll = the flow): narrow and dense at the base, widening into a soft ragged plume
+    that thins away towards the top; nothing at the card's edges (white, the shape in alpha; top row first)."""
+    out = []
+    for s in seeds:
+        rng = np.random.default_rng(s)
+        h, w = 256, 128
+        v = 1.0 - (np.arange(h) + 0.5) / h                 # 0 at the nostril (bottom row) .. 1 at the far end
+        x = (np.arange(w) + 0.5) / w * 2 - 1
+        X, V = np.meshgrid(x, v)
+        n = _noise2(w, h, (3, 8), rng) * 0.6 + _noise2(w, h, (7, 18), rng) * 0.4
+        c = 0.1 * np.sin(6.283 * (0.55 * V + rng.random())) * V
+        width = 0.1 + 0.78 * V ** 0.75
+        r = np.abs(X - c) / width
+        a = np.clip(1.0 - r ** 1.5 + 0.5 * (n - 0.5) * (0.3 + V), 0, 1)
+        a *= np.clip(V / 0.05, 0, 1) * (1.0 - V) ** 1.1 * (1.15 - 0.45 * V)
+        a *= np.clip((1 - np.abs(X)) / 0.1, 0, 1)
+        m = np.zeros((h, w, 4), np.float32)
+        m[..., :3] = 255
+        m[..., 3] = np.clip(a * 1.35, 0, 1) * 255
+        out.append(m)
+    return out
+
+
+def jet_textures(out_dir, prefix, stops, speed=150):
+    """Smoke for a jet, drawn with the stock fire material (write_fire_quads): 4 seamless cloud bases STREAKED along
+    the flow (noise stretched along the scroll), tinted by the stops; 4 jet silhouettes; the UV map scrolling UP
+    (= out of the nostril) at `speed`; no embers. Returns (bases, masks)."""
+    bases, masks = [], []
+    for k in range(4):
+        c = periodic_cloud(128, 64, 301 + k, beta=1.7)
+        c2 = periodic_cloud(128, 64, 401 + k, beta=1.3, lo_cut=5.0)
+        dens = np.clip(0.6 * c + 0.4 * c2, 0, 1)
+        dens = np.repeat(dens, 4, axis=0)                 # streaks along the flow (seamless: periodic in both axes)
+        dens = (dens + np.roll(dens, 2, axis=0)) / 2
+        img = np.zeros((256, 128, 4), np.float32)
+        img[..., :3] = (255 * (0.5 + 0.5 * dens))[..., None]
+        img[..., 3] = 255 * np.clip(0.3 + 0.8 * dens, 0, 1)
+        img = tint_fire(img, stops)
+        n = '%s_FireB%d.dds' % (prefix, k)
+        dds.write_dxt3(os.path.join(out_dir, n), np.clip(img, 0, 255).astype(np.uint8))
+        bases.append(n)
+    for k, m in enumerate(jet_masks()):
+        n = '%s_FireM%d.dds' % (prefix, k)
+        dds.write_dxt3(os.path.join(out_dir, n), np.clip(m, 0, 255).astype(np.uint8))
+        masks.append(n)
+    uv_map(os.path.join(out_dir, prefix + '_FireUV.dds'), 133, 255, 0, speed)          # up the card = outwards
+    uv_map(os.path.join(out_dir, prefix + '_EmberUV.dds'), 255, 255, 0, 0)
+    dds.write_dxt3(os.path.join(out_dir, prefix + '_Ember.dds'), np.zeros((64, 64, 4), np.uint8))
+    return bases, masks
+
+
+def write_fire_quads(out_dir, name, quads, bases, masks):
+    """write_fire for explicit cards: quads = [(p_bl, p_br, p_tr, p_tl, combo)] in FILE units relative to the effect's
+    bone (bottom edge = the texture's bottom), combo = which (base, mask) pair of the four. Static meshes with the
+    stock fire material (the SHADER scrolls the texture): no skeleton animation for the engine to get wrong."""
+    f = gr2.read(FIRE_TEMPLATE)
+    root = f.root()
+    proto_mat = [m for m in root['Materials'] if m['Name'] == '03 - Default'][0]
+    proto_mesh = [m for m in root['Meshes'] if m['Name'] == 'Plane02'][0]
+    proto_vd = proto_mesh['PrimaryVertexData']
+    members = proto_vd['Vertices'].members
+    skel = root['Skeletons'][0]
+    bproto = skel['Bones'][0]
+    combos = [(bases[i % len(bases)], masks[(i * 3 + 1) % len(masks)]) for i in range(4)]
+    bones = [lmodel.make_bone(bproto, 'Dummy01', -1, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))]
+    mats, vds, topos, meshes, textures = [], [], [], [], set()
+    for gi, (bn, mn) in enumerate(combos):
+        cards = [q for q in quads if q[4] == gi]
+        if not cards:
+            continue
+        bone = 'Fire%02d' % gi
+        bones.append(lmodel.make_bone(bproto, bone, 0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)))
+        mat = copy.deepcopy(proto_mat)
+        mat['Name'] = '%s_%d' % (name, gi)
+        pre = bn.split('_FireB')[0]
+        ren = {'FX_Fire_Pit_Fire_base_01.dds': bn, 'FX_Fire_Pit_Fire_alpha_01.dds': mn,
+               'FX_Fire_Pit_Fire_UV_01.dds': pre + '_FireUV.dds', 'FX_Fire_Pit_Fire_UV_02.dds': pre + '_EmberUV.dds',
+               'FX_Fire_Pit_Fire_base_02.dds': pre + '_Ember.dds'}
+
+        def fix(o):
+            if isinstance(o, dict):
+                for k, v in o.items():
+                    if isinstance(v, str) and v.lower().endswith('.dds'):
+                        base_n = v.replace('\\', '/').split('/')[-1]
+                        o[k] = ren.get(base_n, base_n)
+                    else:
+                        fix(v)
+            elif isinstance(o, list):
+                for x in o:
+                    fix(x)
+            elif isinstance(o, gr2.Variant):
+                fix(o.value)
+        fix(mat)
+        textures.update((pre + '_FireUV.dds', pre + '_Ember.dds', pre + '_EmberUV.dds', 'FX_Fire_Pit_Fire_alpha_02.dds',
+                         bn, mn))
+        vb = bytearray()
+        tris = []
+        for i, (bl, br, tr, tl, _) in enumerate(cards):
+            P = [np.array(p, np.float64) for p in (bl, br, tr, tl)]
+            tan = P[1] - P[0]
+            tan /= np.linalg.norm(tan)
+            up = P[3] - P[0]
+            up /= np.linalg.norm(up)
+            nrm = np.cross(tan, up)                     # facing the camera like the stock cards (-Y for an upright one)
+            nrm /= np.linalg.norm(nrm)
+            for p, (u, v) in zip(P, ((0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0))):
+                vb += struct.pack('<15f', *p, *nrm, *tan, *(-up), u, v, 0.0)
+            b = 4 * i
+            tris += [(b, b + 1, b + 2), (b, b + 2, b + 3)]
+        vd = {'Vertices': gr2.Variant(members, bytes(vb)),
+              'VertexComponentNames': copy.deepcopy(proto_vd['VertexComponentNames']), 'VertexAnnotationSets': []}
+        topo = lmodel.topology(tris)
+        mesh = {'Name': bone, 'PrimaryVertexData': vd, 'MorphTargets': [], 'PrimaryTopology': topo,
+                'MaterialBindings': [{'Material': mat}],
+                'BoneBindings': [{'BoneName': bone, 'OBBMin': [0.0, 0.0, 0.0], 'OBBMax': [0.0, 0.0, 0.0],
+                                  'TriangleIndices': []}],
+                'ExtendedData': None}
+        mats.append(mat); vds.append(vd); topos.append(topo); meshes.append(mesh)
+    skel['Bones'] = bones
+    skel['Name'] = 'Dummy01'
+    model = root['Models'][0]
+    model['Skeleton'] = skel
+    model['MeshBindings'] = [{'Mesh': m} for m in meshes]
+    root.update({'Materials': mats, 'Skeletons': [skel], 'VertexDatas': vds, 'TriTopologies': topos,
+                 'Meshes': meshes, 'Models': [model], 'TrackGroups': [], 'Animations': []})
+    root['FromFileName'] = name + '.blend'
+    gr2.write(os.path.join(out_dir, name + '.gr2'), f.root_type, root, f.tag)
+    r = gr2.read(os.path.join(out_dir, name + '.gr2')).root()
+    assert not r['Animations'] and all(m['ExtendedData'].value['ShaderSet'] == 'FXShader' for m in r['Materials'])
+    print('  jet %s: %d cards on %d static meshes (FXShader, no animation)' % (name, len(quads), len(r['Meshes'])))
+    L = ['<Asset>', '  <Mesh file="%s.gr2" source="Max" />' % name]
+    L += ['  <Texture file="%s" source="Max" />' % t for t in sorted(textures)]
+    L.append('</Asset>')
+    with open(os.path.join(out_dir, name + '.fxsxml'), 'w', newline='\r\n') as fh:
+        fh.write('\n'.join(L) + '\n')
+    return [name + '.gr2', name + '.fxsxml']

@@ -67,26 +67,35 @@ class Effect:
     def __init__(self, fxs):
         txt = open(os.path.join(OUT, fxs)).read()
         mesh = re.search(r'Mesh file="([^"]+)"', txt).group(1)
-        anim = re.search(r'Animation file="([^"]+)"', txt).group(1)
-        tex = [t for t in re.findall(r'Texture file="([^"]+)"', txt) if not t.startswith('FX_')][0]
+        am = re.search(r'Animation file="([^"]+)"', txt)
+        texs = [t for t in re.findall(r'Texture file="([^"]+)"', txt) if not t.startswith('FX_')]
+        masks = [t for t in texs if '_FireM' in t]          # a shader fire/smoke (write_fire): show its silhouette
+        tex = (masks or texs)[0]
         r = gr2.read(os.path.join(OUT, mesh)).root()
-        skel = [b['Name'] for b in r['Skeletons'][0]['Bones']]
         from render_gif import gmat
         self.inv = {b['Name']: gmat(b['InverseWorldTransform']) for b in r['Skeletons'][0]['Bones']}
-        me = r['Meshes'][0]
-        v = me['PrimaryVertexData']['Vertices'].value
-        binds = [b['BoneName'] for b in me['BoneBindings']]
         self.quads = {}
-        if isinstance(v, (bytes, bytearray)):
-            recs = [struct.unpack_from('<3f4B4B12f', v, i * 64) for i in range(len(v) // 64)]
-            recs = [(r_[0:3], r_[7], r_[20:22]) for r_ in recs]
-        else:
-            recs = [(tuple(x['Position']), x['BoneIndices'][0], tuple(x['TextureCoordinates0'][:2])) for x in v]
-        for pos, bi, uv in recs:
-            self.quads.setdefault(binds[bi], []).append((pos, uv))
-        a = gr2.read(os.path.join(OUT, anim)).root()
-        self.T = a['Animations'][0]['Duration']
-        self.tracks = {t['Name']: t for t in a['TrackGroups'][0]['TransformTracks']}
+        for me in r['Meshes']:                              # every mesh (a fire has one per material)
+            v = me['PrimaryVertexData']['Vertices'].value
+            binds = [b['BoneName'] for b in me['BoneBindings']]
+            if isinstance(v, (bytes, bytearray)) and len(v) % 64 == 0 and 'BoneWeights' in [
+                    m_.name for m_ in me['PrimaryVertexData']['Vertices'].members]:
+                recs = [struct.unpack_from('<3f4B4B12f', v, i * 64) for i in range(len(v) // 64)]
+                recs = [(r_[0:3], r_[7], r_[20:22]) for r_ in recs]
+            elif isinstance(v, (bytes, bytearray)):         # static records (Position, Normal, Tangent, Binormal, UV)
+                recs = [struct.unpack_from('<15f', v, i * 60) for i in range(len(v) // 60)]
+                recs = [(r_[0:3], 0, r_[12:14]) for r_ in recs]
+            else:
+                recs = [(tuple(x['Position']), x.get('BoneIndices', [0])[0], tuple(x['TextureCoordinates0'][:2]))
+                        for x in v]
+            for pos, bi, uv in recs:
+                self.quads.setdefault(binds[bi], []).append((pos, uv))
+        if am:
+            a = gr2.read(os.path.join(OUT, am.group(1))).root()
+            self.T = a['Animations'][0]['Duration']
+            self.tracks = {t['Name']: t for t in a['TrackGroups'][0]['TransformTracks']}
+        else:                                               # no animation: the cards stay where they are
+            self.T, self.tracks = 10.0, {}
         self.img = dds.decode_dxt3(os.path.join(OUT, tex))
         self.name = fxs
 
@@ -130,22 +139,23 @@ def main():
     meshes = read_meshes(os.path.join(OUT, name + '.gr2'))
     # effects: trigger file -> (bone, VisEffect) -> model effect file
     trig = open(os.path.join(OUT, 'FX_Triggers_%s.ftsxml' % name)).read()
-    pairs = re.findall(r'event="([^"]+)" bone="([^"]+)"', trig)
+    # (event, bone, trigger time): a timed trigger starts its effect's own clock at that time of the idle loop
+    pairs = [(e, b, float(tm)) for tm, e, b in re.findall(r'time="([^"]+)"[^>]*event="([^"]+)" bone="([^"]+)"', trig)]
     by_name = {e['name']: e for e in EFFECTS.values()}
     effects, particles = [], []
     cache = {}
-    for ev, bone in pairs:
+    for ev, bone, t_on in pairs:
         e = by_name[ev]
         if e.get('file'):
             if e['file'] not in cache:
                 cache[e['file']] = Effect(e['file'])
-            effects.append((bone, cache[e['file']]))
+            effects.append((bone, cache[e['file']], t_on))
         else:
             particles.append((bone, e))
     skinned = [(m, b, me) for m, b, me in meshes if len(b) > 1]
     eye_model, eye_bones = skinned[0][0], skinned[0][1]
     print('flames preview: %d meshes, %d model effects (%s), %d particle fires' % (
-        len(meshes), len(effects), sorted({e.name for _, e in effects}), len(particles)))
+        len(meshes), len(effects), sorted({e.name for _, e, _ in effects}), len(particles)))
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
@@ -203,7 +213,7 @@ def main():
         add_mats[eff.name] = m
         return m
     fx_objs = []
-    for bone, eff in effects:
+    for bone, eff, t_on in effects:
         bm = bpy.data.meshes.new('fx')
         nq = sum(len(q) // 4 for q in eff.quads.values())
         bm.from_pydata([(0.0, 0.0, 0.0)] * (nq * 4), [], [(4 * i, 4 * i + 1, 4 * i + 2, 4 * i + 3) for i in range(nq)])
@@ -218,7 +228,7 @@ def main():
         ob = bpy.data.objects.new('fx', bm)
         ob.visible_shadow = False
         sc.collection.objects.link(ob)
-        fx_objs.append((ob, bone, eff))
+        fx_objs.append((ob, bone, eff, t_on))
     # particle fire markers
     pmat = bpy.data.materials.new('pfire')
     pmat.use_nodes = True
@@ -262,7 +272,7 @@ def main():
             v = [float(x) for x in c.split(',')]
             views['cam%d' % i] = (tuple(v[0:3]), tuple(v[3:6]), v[6])
             which.append('cam%d' % i)
-    T = max([eff.T for _, eff in effects] + [1.0])
+    T = max([eff.T for _, eff, _ in effects] + [1.0])
     times = [float(opt('--t0', 0.0)) + i / fps for i in range(nfr)]
     gif_dir = os.path.join(os.path.dirname(PREVIEW), 'gif')
     os.makedirs(os.path.join(gif_dir, 'frames'), exist_ok=True)
@@ -276,11 +286,12 @@ def main():
             ob.data.vertices.foreach_set('co', P.astype(np.float32).ravel())
             ob.data.update()
         ew = worlds[eye_model]
-        for ob, bone, eff in fx_objs:
+        for ob, bone, eff, t_on in fx_objs:
             Bm = ew[bone]
             co = []
+            te = (t - t_on) % anim.duration             # the effect's own clock (started by its trigger)
             for bn in sorted(eff.quads):
-                M = Bm @ eff.card_matrix(bn, t)
+                M = Bm @ eff.card_matrix(bn, te)
                 for (p, _) in eff.quads[bn]:
                     co.append(tuple((M @ Vector(p)) * scale))
             ob.data.vertices.foreach_set('co', np.array(co, np.float32).ravel())
