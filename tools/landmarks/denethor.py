@@ -80,7 +80,7 @@ BODY = ['hips', 'spine', 'chest', 'neck', 'head'] + [b + '_' + s for s in 'lr' f
                                                      ('clav', 'uarm', 'farm', 'hand', 'thigh', 'shin', 'foot', 'toe')]
 # effect bones: children of the mover, never turning (flames always stream UP), following points of the body
 FX = {'fxhips': 'hips', 'fxchest': 'chest', 'fxhead': 'head', 'fxarml': 'farm_l', 'fxarmr': 'farm_r',
-      'fxlegl': 'shin_l', 'fxlegr': 'shin_r'}
+      'fxlegl': 'shin_l', 'fxlegr': 'shin_r', 'fxthil': 'thigh_l', 'fxthir': 'thigh_r'}     # 32 bones in all
 
 
 def fx_point(name, W, R):
@@ -95,7 +95,11 @@ def fx_point(name, W, R):
     if b.startswith('farm'):
         s = b[-1]
         return W[b] + R[b] @ (0.5 * (REST['hand_' + s] - REST[b]))
-    return W[b]                                      # the knee
+    if b.startswith('thigh'):                        # mid-thigh
+        s = b[-1]
+        return W[b] + R[b] @ (0.5 * (REST['shin_' + s] - REST[b]))
+    s = b[-1]                                        # mid-shin (v2: the flames reach the boots)
+    return W[b] + R[b] @ (0.55 * (REST['foot_' + s] - REST[b]))
 
 
 def bones_for_writer():

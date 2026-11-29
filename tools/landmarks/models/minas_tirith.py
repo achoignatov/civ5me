@@ -902,13 +902,27 @@ SPANS = 500                         # rotation curves: 50 per second (his stride
 MOTIONS = {}
 BONES = _dn.bones_for_writer()
 EYE_AO = 24
-FIRE_SETS = {                       # effect key: (effect file, bones, cards [(dx, dz, w, h, yaw)] authoring units)
-    'DEN_BLAZE': ('MEC_DenethorBlaze', ['fxchest'], [(-0.25, -1.2, 2.2, 3.3, -24), (0.3, -1.1, 1.9, 3.0, 22),
-                                                     (0.0, -0.9, 1.6, 3.5, 4)]),
-    'DEN_FIRE': ('MEC_DenethorFire', ['fxhips'], [(-0.2, -0.6, 1.9, 2.4, 18), (0.25, -0.65, 1.7, 2.2, -20)]),
-    'DEN_HEAD': ('MEC_DenethorHead', ['fxhead'], [(-0.1, -0.4, 1.2, 1.7, -15), (0.12, -0.35, 1.0, 1.5, 14)]),
-    'DEN_LIMB': ('MEC_DenethorLimb', ['fxarml', 'fxarmr', 'fxlegl', 'fxlegr'],
-                 [(-0.08, -0.35, 0.95, 1.5, -18), (0.1, -0.3, 0.8, 1.3, 16)]),
+def _cards(n, seed, sx, dz, w, h, front=0.75):
+    """n flame cards round an effect bone: (dx, dy, dz, w, h, yaw), most of them in FRONT of him (the camera's side,
+    -y), the rest beside and behind so the blaze also shows round his silhouette."""
+    rng = random.Random(seed)
+    out = []
+    for i in range(n):
+        dy = rng.uniform(-0.95, -0.35) if rng.random() < front else rng.uniform(-0.2, 0.4)
+        out.append((rng.uniform(-sx, sx), dy, rng.uniform(*dz), rng.uniform(*w), rng.uniform(*h),
+                    rng.uniform(-32, 32)))
+    return out
+
+
+# v2 (2026-11-30, the user: "MUCH MORE FLAME, ENGULF THE WHOLE BODY"): 9 effect bones, ~50 cards; still the
+# flicker-free recipe (static cards with the shader-scrolled stock fire, bones that never turn, fScrollTime 600)
+FIRE_SETS = {                       # effect key: (effect file, bones, cards [(dx, dy, dz, w, h, yaw)] authoring units)
+    'DEN_BLAZE': ('MEC_DenethorBlaze', ['fxchest'], _cards(10, 31, 0.7, (-1.5, -0.6), (1.6, 2.6), (2.8, 4.4))),
+    'DEN_FIRE': ('MEC_DenethorFire', ['fxhips'], _cards(8, 32, 0.6, (-1.0, -0.3), (1.5, 2.3), (2.2, 3.4))),
+    'DEN_HEAD': ('MEC_DenethorHead', ['fxhead'], _cards(5, 33, 0.3, (-0.55, -0.2), (1.0, 1.6), (1.6, 2.6))),
+    'DEN_LIMB': ('MEC_DenethorLimb', ['fxarml', 'fxarmr', 'fxthil', 'fxthir'],
+                 _cards(5, 34, 0.25, (-0.7, -0.2), (0.9, 1.5), (1.5, 2.4))),
+    'DEN_SHIN': ('MEC_DenethorShin', ['fxlegl', 'fxlegr'], _cards(4, 35, 0.2, (-1.1, -0.7), (0.8, 1.2), (1.8, 2.5))),
 }
 EFFECT_BONES = [(bn, key) for key, (_, bones, _) in FIRE_SETS.items() for bn in bones]
 _MOTION = {}
@@ -958,10 +972,10 @@ def model_effects(out_dir, k):
     up = tuple(c / n_up for c in up)
     for key, (name, _bones, cards) in FIRE_SETS.items():
         quads = []
-        for i, (dx, dz, w, hgt, yaw) in enumerate(cards):
+        for i, (dx, dy, dz, w, hgt, yaw) in enumerate(cards):
             c, s_ = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
             tan = (c, s_, 0.0)
-            base = (dx, (-0.55, 0.3, -0.3, 0.15)[i % 4], dz)      # most cards in FRONT of him (camera side)
+            base = (dx, dy, dz)
             P = []
             for (u, v) in ((-0.5, 0.0), (0.5, 0.0), (0.5, 1.0), (-0.5, 1.0)):
                 P.append(tuple((base[j] + tan[j] * u * w + up[j] * v * hgt) * k for j in range(3)))

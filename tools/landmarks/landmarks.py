@@ -298,6 +298,8 @@ EFFECTS = {
                      file='MEC_DenethorHead.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
     'DEN_LIMB': dict(name='ART_DEF_VEFFECT_MEC_DEN_LIMB', model='ART_DEF_MEFFECT_MEC_DEN_LIMB',
                      file='MEC_DenethorLimb.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
+    'DEN_SHIN': dict(name='ART_DEF_VEFFECT_MEC_DEN_SHIN', model='ART_DEF_MEFFECT_MEC_DEN_SHIN',
+                     file='MEC_DenethorShin.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
     'SMAUG_FUME': dict(name='ART_DEF_VEFFECT_MEC_SMAUG_FUME', model='ART_DEF_MEFFECT_MEC_SMAUG_FUME',
                        file='MEC_SmaugFume.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
     # the Balrog: the glow of his eyes and maw (glow.py), our animated flame tongues (flames.py) on the head, the

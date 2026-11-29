@@ -135,7 +135,7 @@ IMPROVEMENTS = [
                   ['MEC_LM_MinasTirith_Eye_DIFF.dds', 'MEC_LM_MinasTirith_Eye_SREF.dds'],
          animation=('MEC_LM_MinasTirith_Idle.gr2', 'Idle'),
          # v4 (2026-11-30): the skinned part is Denethor running to his death; his flames hang on these bones
-         bones=['fxchest', 'fxhips', 'fxhead', 'fxarml', 'fxarmr', 'fxlegl', 'fxlegr'],
+         bones=['fxchest', 'fxhips', 'fxhead', 'fxarml', 'fxarmr', 'fxthil', 'fxthir', 'fxlegl', 'fxlegr'],
          trigger=('FX_Triggers_MEC_LM_MinasTirith.ftsxml', 'MEC_LM_MinasTirith_Eye'),
          scale=0.25,
          name_keys=['TXT_KEY_CITY_NAME_MEC_MINAS_TIRITH'],
@@ -317,6 +317,7 @@ VIS_EFFECTS = [
     ('ART_DEF_VEFFECT_MEC_DEN_FIRE', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_DEN_FIRE'),
     ('ART_DEF_VEFFECT_MEC_DEN_HEAD', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_DEN_HEAD'),
     ('ART_DEF_VEFFECT_MEC_DEN_LIMB', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_DEN_LIMB'),
+    ('ART_DEF_VEFFECT_MEC_DEN_SHIN', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_DEN_SHIN'),
     # the Balrog: the glow of the eyes and maw and the animated flame tongues are model effects in file units (Scale
     # 1.0); the stock Great Lighthouse fire on the head (blaze), arms and the rift, sized after the Eye's (blaze 2.5
     # at improvement Scale 0.5 round a ~21-unit Eye; the Balrog's head is ~30 units, at Scale 0.25). Tune in game.
@@ -388,7 +389,8 @@ VIS_MODELS = [('ART_DEF_MEFFECT_MEC_EYE_BEAM', 'MEC_EyeBeam.fxsxml'),      # fil
               ('ART_DEF_MEFFECT_MEC_DEN_BLAZE', 'MEC_DenethorBlaze.fxsxml', BALROG_FIRE_LOOP),
               ('ART_DEF_MEFFECT_MEC_DEN_FIRE', 'MEC_DenethorFire.fxsxml', BALROG_FIRE_LOOP),
               ('ART_DEF_MEFFECT_MEC_DEN_HEAD', 'MEC_DenethorHead.fxsxml', BALROG_FIRE_LOOP),
-              ('ART_DEF_MEFFECT_MEC_DEN_LIMB', 'MEC_DenethorLimb.fxsxml', BALROG_FIRE_LOOP)]
+              ('ART_DEF_MEFFECT_MEC_DEN_LIMB', 'MEC_DenethorLimb.fxsxml', BALROG_FIRE_LOOP),
+              ('ART_DEF_MEFFECT_MEC_DEN_SHIN', 'MEC_DenethorShin.fxsxml', BALROG_FIRE_LOOP)]
 
 # ----- test switches (all off in a release) -------------------------------------------------------------------
 # A key of IMPROVEMENTS: EVERY city and city-state gets that landmark, ignoring the names (render tests).

@@ -5,7 +5,11 @@
   <Texture file="MEC_Denethor_EmberUV.dds" source="Max" />
   <Texture file="MEC_Denethor_FireB0.dds" source="Max" />
   <Texture file="MEC_Denethor_FireB1.dds" source="Max" />
+  <Texture file="MEC_Denethor_FireB2.dds" source="Max" />
+  <Texture file="MEC_Denethor_FireB3.dds" source="Max" />
   <Texture file="MEC_Denethor_FireM0.dds" source="Max" />
   <Texture file="MEC_Denethor_FireM1.dds" source="Max" />
+  <Texture file="MEC_Denethor_FireM2.dds" source="Max" />
+  <Texture file="MEC_Denethor_FireM3.dds" source="Max" />
   <Texture file="MEC_Denethor_FireUV.dds" source="Max" />
 </Asset>

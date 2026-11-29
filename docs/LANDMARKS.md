@@ -428,8 +428,10 @@ are `TimedTrigger` files on bones listed in `BoneUsage` (as the stock gold mine 
   - *Curves:* LEAST-SQUARES fits (`lmodel.write_idle_fitted`): 21 rotation curves of 500 spans, the pelvis path on the
     8-bit D3K8uC8u (255 spans) with the 'hips' child carrying the mover's quantisation error (exact pair); the effect
     bones (children of the mover, never turning) follow body points. Bind pose hidden inside the city (`BIND`).
-  - *Flames:* the Balrog's shader fire (`flames.write_fire_quads`), 4 effects on 7 bones (blaze on the chest, hips,
-    head, forearms and shins), cards in front of him facing the camera, stock embers; lasting triggers, fScrollTime 600.
+  - *Flames:* the Balrog's shader fire (`flames.write_fire_quads`), cards in front of him facing the camera, stock
+    embers; lasting triggers, fScrollTime 600. v2 (the user: "MUCH MORE FLAME, ENGULF THE WHOLE BODY"): 5 effects,
+    ~50 cards (`minas_tirith._cards`) on 9 bones (chest, hips, head, forearms, mid-thighs, mid-shins: 32 bones in all,
+    the limit), three quarters of them in front of him. Still no animated cards: the flicker-free recipe.
   - *Build:* `build_skins` now takes `EXTRA_STATICS` + a module's `idle_samples`; `LM_CACHE=1` reuses the baked city
     (`build/landmarks/work/cache`), `LM_FAST=1` skips the big preview: a motion change rebuilds in ~25 s.
   - *Untested in game:* a 30-bone skinned figure beside five extra statics (Smaug v9's layout drew); 500-span rotation
