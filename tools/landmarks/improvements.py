@@ -220,7 +220,7 @@ IMPROVEMENTS = [
     dict(key='BAG_END', civ='CIVILIZATION_MEC_HOBBITS', title='Bag End', dir='BagEnd',
          gr2='MEC_LM_BagEnd.gr2',
          textures=['Generic_Grey_8.dds', 'MEC_LM_BagEnd_DIFF.dds', 'MEC_LM_BagEnd_SREF.dds'] +
-                  ['MEC_LM_BagEnd_%d_%s.dds' % (k, t) for k in (2, 3, 4) for t in ('DIFF', 'SREF')] +
+                  ['MEC_LM_BagEnd_%d_%s.dds' % (k, t) for k in (2, 3, 4, 5) for t in ('DIFF', 'SREF')] +
                   ['MEC_LM_BagEnd_Eye_DIFF.dds', 'MEC_LM_BagEnd_Eye_SREF.dds'],
          animation=('MEC_LM_BagEnd_Idle.gr2', 'Idle'),
          bones=['fxglow', 'smoke0', 'fxflick'],

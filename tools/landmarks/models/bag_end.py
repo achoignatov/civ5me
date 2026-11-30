@@ -54,8 +54,11 @@ G0 = 0.45                          # the meadow, just above the game's ground
 
 # The hill: a Gauss bell, narrower to the north, broader to the south (so the front cut into it stands tall)
 HILL = (0.0, 6.0)
-HH = 44.0
-SX, SYN, SYS = 30.0, 21.0, 31.0
+HH = 54.0                          # v12b (user: "a little taller and wider at its top"): 44 -> 54, a flatter top
+SX, SYN, SYS = 34.0, 23.0, 33.0
+PB = 1.4                           # super-Gaussian: exp(-q^PB) is flatter on top than a Gauss bell (PB = 1)
+WALL_H = 21.0                      # the stone front's height; above it a steep bank of turf climbs to the hill
+BANK = 1.25                        # the bank's slope above the front (rise per unit back)
 FOOT_X, FOOT_N, FOOT_S = 64.0, 38.0, 40.0   # its outline: an ellipse +-64 east-west (half-way into the W/E
                                            # tiles), 38 north / 40 south of HILL (the shore cuts the south)
 # The river along the southern edges of the capital's tile and its W/E neighbours (the edges zigzag between y -38.8
@@ -71,7 +74,7 @@ WINDOWS = [(-15.0, 8.8, 3.9), (15.0, 8.8, 3.9), (-22.3, 7.9, 2.9), (22.3, 7.9, 2
 GATE_X = 7.5                       # the garden gate in the fence along the shore
 TREE = (0.0, 9.0)                  # the oak on the summit
 CHIM = (12.5, 14.0, 9.0)           # the chimney: local (l, back), height above the turf
-TUFTS = 3300
+TUFTS = 6800
 CROWN = {}
 LOOP = 24.0                        # the idle loop (s) = the candle flicker's loop
 
@@ -133,15 +136,29 @@ def d_shore(x, y):
 def bell(x, y):
     dx = (x - HILL[0]) / SX
     dy = (y - HILL[1]) / (SYN if y > HILL[1] else SYS)
-    return HH * math.exp(-dx * dx - dy * dy)
+    q = dx * dx + dy * dy
+    return HH * (0.7 * math.exp(-q ** PB) + 0.3 * math.exp(-q))     # a broad top, and a Gaussian skirt
 
 
-def raw_h(x, y):
-    """The hill without the cut of Bag End's front: the bell, a little uneven, fading into the neighbouring tiles
-    and down to the shore."""
+def bell_land(x, y):
+    """The bell, a little uneven, fading into the neighbouring tiles and down to the shore."""
     f = smooth(d_out(x, y) / 10.0) * smooth(d_shore(x, y) / 9.0)
     z = bell(x, y) + 0.7 * fbm(x * 0.07, y * 0.07, 3, 71) + 0.15 * fbm(x * 0.45, y * 0.45, 2, 72)
     return G0 + max(0.0, z) * f
+
+
+def raw_h(x, y):
+    """The hill without the cut of Bag End's front: the bell, held down to WALL_H at the front and climbing from
+    there in a steep bank of turf (room above the house, and the front stays a hobbit-hole's height)."""
+    z = bell_land(x, y)
+    hd = BAG
+    l, back = to_local(hd, x, y)
+    lw = abs(l) - hd['W']
+    if lw < 7.0:
+        zc = hd['z'] + WALL_H + BANK * max(0.0, back - wall_y(l) - 1.0)
+        if zc < z:
+            z = z + (zc - z) * smooth((7.0 - lw) / 7.0)
+    return z
 
 
 def wall_y(l):
@@ -217,8 +234,20 @@ def card(b, mat, c, facing, w, hgt, up=(0.0, 0.0, 1.0), roll=0.0):
     b.sprite_uv[len(b.faces) - 1] = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
 
 
+CARD_N = {}                        # card vertex (rounded) -> its normal, set where the card is made
+
+
+def _nkey(p):
+    return (round(p[0], 2), round(p[1], 2), round(p[2], 2))
+
+
 def normals(p, mat):
-    """Custom normals (bake.py): grass lit like the lawn (up); leaves lit as one soft crown (out from its middle)."""
+    """Custom normals (bake.py): each grass tuft lit like the hill's surface under it, each leaf card like the outside
+    of its leaf mass (set when the card is made, CARD_N); otherwise leaves lit as one crown."""
+    if mat.startswith('grassS') or mat.startswith('leafS'):
+        n = CARD_N.get(_nkey(p))
+        if n is not None:
+            return n
     if mat.startswith('grassS'):
         return (0.0, 0.0, 1.0)
     if mat.startswith('leafS') and CROWN:
@@ -228,10 +257,19 @@ def normals(p, mat):
     return None
 
 
+def card_n(b, mat, c, facing, w, hgt, n, roll=0.0):
+    """card() whose four corners get the normal n (CARD_N)."""
+    k0 = len(b.verts)
+    card(b, mat, c, facing, w, hgt, roll=roll)
+    nn = tuple(Vector(n).normalized())
+    for v in b.verts[k0:]:
+        CARD_N[_nkey(v)] = nn
+
+
 # ----------------------------------------------------------------------------------------------- materials
 def land_palette():
     material('grass', h('6c8a3f'), h('5b7a35'), zramp=[(FLOOR, h('667f3b')), (8.0, h('6a873e')), (24.0, h('73904a')),
-                                                       (44.0, h('7a964d'))],
+                                                       (54.0, h('7b974e'))],
              slope_color=h('5f7a3a'), slope_start=0.8)
     blib.PALETTE['grass'].update(scale=0.35, cavity=0.45,
                                  speckle=[(3.5, 0.05, h('dcd8c0')), (2.6, 0.04, h('c9ad3e')), (1.6, 0.22, h('4f6c2b')),
@@ -249,21 +287,39 @@ def land_palette():
     blib.PALETTE['timber'].update(scale=1.6, vcracks=(0.6, 0.35), cavity=0.55)
 
 
+GRASS_SPRITES = [                  # v12b: six kinds of tuft (was three)
+    ('grassS0', lambda: sprites.grass_tuft(21)),                                                      # meadow
+    ('grassS1', lambda: sprites.grass_tuft(22, flowers=9)),                                           # daisies, clover
+    ('grassS2', lambda: sprites.grass_tuft(23, dry=0.45)),                                            # dry
+    ('grassS3', lambda: sprites.grass_tuft(24, n=420, dry=0.05, base=(0.16, 0.27, 0.09),
+                                           tip=(0.40, 0.55, 0.22))),                                  # lush, dark
+    ('grassS4', lambda: sprites.grass_tuft(25, n=240, dry=0.1, tip=(0.62, 0.70, 0.36))),             # sunlit
+    ('grassS5', lambda: sprites.grass_tuft(26, n=260, dry=0.3, flowers=15))]                         # flowering
+LEAF_SPRITES = [                   # v12b: six paintings of oak leaves, from the shade to the sun (was three)
+    ('leafS0', lambda: sprites.leaf_cluster(11, light=-0.16, base=(0.24, 0.36, 0.13))),
+    ('leafS1', lambda: sprites.leaf_cluster(14, light=-0.08)),
+    ('leafS2', lambda: sprites.leaf_cluster(12, light=0.0)),
+    ('leafS3', lambda: sprites.leaf_cluster(15, light=0.04, base=(0.31, 0.43, 0.15))),
+    ('leafS4', lambda: sprites.leaf_cluster(13, light=0.12, base=(0.34, 0.46, 0.17))),
+    ('leafS5', lambda: sprites.leaf_cluster(16, light=0.16, base=(0.38, 0.48, 0.18)))]
+
+
 def grass_palette():
     land_palette()
-    for name, img in (('grassS0', lambda: sprites.grass_tuft(21)), ('grassS1', lambda: sprites.grass_tuft(22, flowers=9)),
-                      ('grassS2', lambda: sprites.grass_tuft(23, dry=0.45))):
+    for name, img in GRASS_SPRITES:
         material(name, h('5b7a35'), ao=False, spec=0.12, refl=4)
         blib.PALETTE[name].update(sprite=_sprite(name, img))
 
 
-def tree_palette():
+def bark_palette():
     land_palette()
     material('bark', h('5a4e40'), h('463c31'))                        # oak: grey-brown, deeply fissured
     blib.PALETTE['bark'].update(scale=1.1, vcracks=(0.9, 0.5), cavity=0.75, moss=(h('5e6b3c'), 1.6))
-    for name, img in (('leafS0', lambda: sprites.leaf_cluster(11, light=-0.12)),
-                      ('leafS1', lambda: sprites.leaf_cluster(12)),
-                      ('leafS2', lambda: sprites.leaf_cluster(13, light=0.12, base=(0.34, 0.46, 0.17)))):
+
+
+def leaf_palette():
+    land_palette()
+    for name, img in LEAF_SPRITES:
         material(name, h('4f6c2b'), ao=False, spec=0.15, refl=6)
         blib.PALETTE[name].update(sprite=_sprite(name, img))
 
@@ -496,10 +552,20 @@ def build_front(b):
 
 
 # ----------------------------------------------------------------------------------------------- grass (extra static)
+SUN = Vector((0.35, -0.55, 0.76)).normalized()
+
+
+def land_normal(x, y, d=0.8):
+    gx = (ground(x + d, y) - ground(x - d, y)) / (2 * d)
+    gy = (ground(x, y + d) - ground(x, y - d)) / (2 * d)
+    return Vector((-gx, -gy, 1.0)).normalized()
+
+
 def build_grass(b):
     b.normal_fn = normals
     b.tiny_px = 0
     b.ao_distance = 3.0
+    b.sprite_v = 0.75                  # cards only: the sprite strip may take most of the texture (6 kinds)
     grass_palette()
     made = grass_tufts(b, random.Random(1954), TUFTS)
     print('  Bag End: %d grass tufts' % made)
@@ -507,10 +573,11 @@ def build_grass(b):
 
 
 def grass_tufts(b, rng, n):
-    """Tufts of meadow grass: two crossed cut-out cards each (painted blades, sprites.grass_tuft), turned towards the
-    game's camera and leaning back a little; plain, flowering or dry. Dense on the hill, sparse in the garden, none
-    on the path, in the flower beds, by the tree's trunk or the chimney, and none where the hill meets the tiles
-    around (the game's own grass takes over there)."""
+    """Tufts of meadow grass (v12b: smaller, twice as many, six kinds): one cut-out card each (painted blades,
+    sprites.grass_tuft), facing the game's camera and leaning back a little, LIT LIKE THE HILL'S SURFACE under it (its
+    normal), so the bell's shape reads through the grass; lush and dark in the hollows and low down, sunlit and dry on
+    the slopes facing the sun, flowers here and there in drifts. None on the path, in the flower beds, by the tree's
+    trunk or the chimney, nor where the hill meets the tiles around (the game's own grass takes over there)."""
     hd = BAG
     path = path_pts()
     tx, ty = TREE
@@ -525,53 +592,84 @@ def grass_tufts(b, rng, n):
         l, back = to_local(hd, x, y)
         if abs(l) < hd['W'] + 1.0 and -3.0 < back - wall_y(l) < 2.6:
             continue                                               # the flower beds and the wall's foot
-        if seg_dist(x, y, path) < 1.8 or math.hypot(x - tx, y - ty) < 4.5 or math.hypot(x - cx, y - cy) < 3.0:
+        if seg_dist(x, y, path) < 1.6 or math.hypot(x - tx, y - ty) < 6.5 or math.hypot(x - cx, y - cy) < 3.4:
             continue
         if math.hypot(x - GATE_X, y - fence_y(GATE_X)) < 2.5:
             continue
         hill = smooth((raw_h(x, y) - G0 - 0.6) / 4.0) * smooth((e - 2.5) / 6.0)
         if rng.random() > 0.25 + 0.75 * hill:
             continue
-        z = ground(x, y) - 0.12
-        s = rng.uniform(0.8, 1.2) * (1.0 + 0.3 * hill)
-        w, hgt = 3.2 * s, 2.0 * s
+        z = ground(x, y) - 0.1
+        nrm = land_normal(x, y)
+        sun = nrm.dot(SUN)
+        s = rng.uniform(0.75, 1.25) * (1.0 + 0.2 * hill)
+        w, hgt = 2.6 * s, 1.75 * s
+        drift = fbm(x * 0.09, y * 0.09, 2, 91)                     # flowers in drifts, dry patches in others
         r = rng.random()
-        m = 'grassS1' if r < 0.22 else ('grassS2' if r < 0.37 else 'grassS0')
-        yaw = rng.uniform(-15, 15)
-        for e_ in (-1, 1):                                         # crossed, both facing the camera's side
-            a = math.radians(-90 + yaw + e_ * 38)
-            f = (math.cos(a), math.sin(a), 0.32)                   # leaning back: seen from above too
-            card(b, m, (x, y, z + hgt / 2), f, w, hgt)
+        if drift > 0.18 and r < 0.45:
+            m = rng.choice(('grassS1', 'grassS5'))
+        elif sun > 0.86 and r < 0.4:
+            m = rng.choice(('grassS4', 'grassS2'))
+        elif sun < 0.72 or z < 3.0:
+            m = 'grassS3' if r < 0.6 else 'grassS0'
+        else:
+            m = ('grassS0', 'grassS0', 'grassS3', 'grassS4', 'grassS2')[int(r * 5)]
+        a = math.radians(-90 + rng.uniform(-22, 22))
+        f = (math.cos(a), math.sin(a), 0.34)                       # leaning back: seen from above too
+        card_n(b, m, (x, y, z + hgt / 2), f, w, hgt, tuple(nrm * 0.85 + Vector((0, 0, 0.15))), roll=rng.uniform(-6, 6))
         made += 1
     return made
 
 
-# ----------------------------------------------------------------------------------------------- the oak (extra static)
+# ----------------------------------------------------------------------------------------------- the oak (extra statics)
 CAM = Vector((0.0, -0.62, 0.78))                    # towards the game's camera
+FORK_H = 24.0                      # v12b (user: "a visible trunk ... the tree should be taller"): 12 -> 24
+TW = 3.3                           # the trunk's girth
 
 
-def build_tree(b):
+class _Null:
+    """A builder that keeps nothing: the oak is built twice with the same random draws (wood, then leaves) and each
+    pass keeps only its own half."""
+    verts, faces = [], []
+
+    def add(self, *a, **k):
+        pass
+
+
+def build_wood(b):
     b.normal_fn = normals
     b.tiny_px = 0
-    b.ao_distance = 5.0
-    tree_palette()
-    rng = random.Random(1419)
+    b.ao_distance = 6.0
+    bark_palette()
+    # fissured bark at no vertex cost (Treebeard's relief bake)
+    b.relief = dict(mats=['bark'], levels=2, scale=0.9, stretch=4.0, strength=0.45, emboss=0.9)
     x, y = TREE
-    oak(b, rng, x, y, raw_h(x, y))
-    check_shore(b, 'tree')
+    oak(b, _Null(), random.Random(1419), x, y, raw_h(x, y))
+    check_shore(b, 'wood')
 
 
-def oak(b, rng, x, y, z):
-    """The oak over Bag End: a short massive trunk of twisted strands flaring into buttress roots that grip the
-    hilltop, seven great limbs rising and spreading wide, three more orders of gnarled branches to the twigs; a broad
-    dense crown of oak-leaf clusters round the outer branches and over the crown's dome (cut-out cards facing the
-    camera, shade low and inside, sunlit on top), gaps through which the limbs show."""
-    fork_h = 12.0
-    TW = 2.5
-    axis = spline([(x, y, z - 0.8), (x + 0.4, y - 0.2, z + 0.35 * fork_h), (x - 0.35, y + 0.25, z + 0.7 * fork_h),
-                   (x + 0.2, y, z + fork_h)], 14)
+def build_crown(b):
+    b.normal_fn = normals
+    b.tiny_px = 0
+    b.ao_distance = 4.0
+    b.sprite_v = 0.75
+    leaf_palette()
+    x, y = TREE
+    oak(_Null(), b, random.Random(1419), x, y, raw_h(x, y))
+    check_shore(b, 'crown')
+
+
+def oak(wb, lb, rng, x, y, z):
+    """The oak over Bag End (wood into wb, leaves into lb): a massive trunk of twisted strands flaring into buttress
+    roots that grip the hilltop, rising bare to FORK_H, seven great limbs climbing and spreading (shorter and steeper
+    towards the camera, so the crown does not hide the trunk), three more orders of gnarled branches; the foliage in
+    LUMPY MASSES round the outer branches (each mass a cloud of small cut-out cards lit like its own outside: sunlit
+    tops, shaded undersides, dark gaps between the masses), nothing hanging below the limbs."""
+    fork_h = FORK_H
+    axis = spline([(x, y, z - 1.0), (x + 0.5, y - 0.3, z + 0.3 * fork_h), (x - 0.45, y + 0.3, z + 0.62 * fork_h),
+                   (x + 0.3, y + 0.2, z + fork_h)], 18)
     n_ax = len(axis)
-    tube(b, 'bark', axis, [(0.62 - 0.18 * i / (n_ax - 1)) * TW for i in range(n_ax)], n=14, tip=False)
+    tube(wb, 'bark', axis, [(0.62 - 0.2 * i / (n_ax - 1)) * TW for i in range(n_ax)], n=14, tip=False)
     strand_tops = []
     for i in range(7):                                                      # the bark's strands, a slow twist
         th0 = 2 * math.pi * i / 7 + rng.uniform(-0.15, 0.15)
@@ -579,25 +677,25 @@ def oak(b, rng, x, y, z):
         for j, p in enumerate(axis):
             t = j / (n_ax - 1)
             th = th0 + 1.1 * t
-            ro = (0.5 * (1 - 0.25 * t) + 0.9 * max(0.0, 1 - t / 0.2) ** 2) * TW    # flaring into buttresses
-            pts.append((p[0] + math.cos(th) * ro, p[1] + math.sin(th) * ro, p[2] - 0.3 * max(0.0, 1 - t / 0.12)))
-            rad.append((0.26 * (1 - 0.2 * t) + 0.1 * max(0.0, 1 - t / 0.2)) * TW)
-        tube(b, 'bark', pts, rad, n=7, tip=False)
+            ro = (0.5 * (1 - 0.25 * t) + 1.0 * max(0.0, 1 - t / 0.14) ** 2) * TW   # flaring into buttresses
+            pts.append((p[0] + math.cos(th) * ro, p[1] + math.sin(th) * ro, p[2] - 0.4 * max(0.0, 1 - t / 0.1)))
+            rad.append((0.25 * (1 - 0.2 * t) + 0.12 * max(0.0, 1 - t / 0.14)) * TW)
+        tube(wb, 'bark', pts, rad, n=7, tip=False)
         strand_tops.append(Vector(pts[-1]))
     for k in range(8):                                                      # roots over the turf, down the slope
         a = 2 * math.pi * k / 8 + rng.uniform(-0.2, 0.2)
         pts = []
         for i in range(7):
             t = i / 6
-            rr = (0.9 + 4.2 * t) * TW
+            rr = (0.8 + 2.2 * t) * TW
             px_, py_ = x + math.cos(a + 0.2 * t) * rr, y + math.sin(a + 0.2 * t) * rr
-            pts.append((px_, py_, raw_h(px_, py_) + 0.35 * (1 - t) ** 2 * TW - 0.1))
+            pts.append((px_, py_, raw_h(px_, py_) + 0.3 * (1 - t) ** 2 * TW - 0.25 * t))   # sinking into the turf
         P = spline(pts, 12)
-        tube(b, 'bark', P, [(0.34 * (1 - 0.85 * i / (len(P) - 1)) + 0.03) * TW for i in range(len(P))], n=6)
-    CROWN.update(c=(x, y, z + fork_h + 9.0), r=(19.0, 17.0, 11.0))
-    leaves = []
-    SIDES = (8, 6, 4, 4)
-    NSEC = (11, 8, 5, 3)
+        tube(wb, 'bark', P, [(0.42 * (1 - 0.8 * i / (len(P) - 1)) ** 1.3 + 0.03) * TW for i in range(len(P))], n=6)
+    CROWN.update(c=(x, y + 3.0, z + fork_h + 11.0), r=(22.0, 18.0, 13.0))
+    masses = []
+    SIDES = (9, 6, 5, 4)
+    NSEC = (12, 8, 5, 3)
     KIDS = (4, 3, 3, 0)
 
     def branch(p0, d0, L, r0, depth):
@@ -606,11 +704,11 @@ def oak(b, rng, x, y, z):
         p = Vector(p0)
         for i in range(4):
             if depth == 0:
-                bend = Vector((0, 0, -0.13 - 0.05 * i))                   # rise, then reach out level
+                bend = Vector((0, 0, -0.1 - 0.05 * i))                    # climb, then reach out
             elif depth == 1:
-                bend = Vector((0, 0, -0.04))
+                bend = Vector((0, 0, -0.03))
             else:
-                bend = Vector((0, 0, -0.07))
+                bend = Vector((0, 0, -0.05))
             jit = Vector((rng.gauss(0, 0.22), rng.gauss(0, 0.22), rng.gauss(0, 0.12)))     # gnarled
             d = (d + bend + jit).normalized()
             p = p + d * (L / 4)
@@ -620,10 +718,11 @@ def oak(b, rng, x, y, z):
         path = path[::step] + ([path[-1]] if (len(path) - 1) % step else [])
         nn = len(path)
         radii = [max(0.06, r0 * (1.0 - 0.5 * i / (nn - 1))) for i in range(nn)]
-        tube(b, 'bark', [tuple(q) for q in path], radii, n=SIDES[depth], tip=depth >= 3)
-        if depth >= 2:
-            for t in ((0.65,) if depth == 2 else (0.5, 1.0)):
-                leaves.append((path[min(nn - 1, int(t * (nn - 1)))], depth))
+        tube(wb, 'bark', [tuple(q) for q in path], radii, n=SIDES[depth], tip=depth >= 3)
+        if depth == 2:
+            masses.append((path[-1], rng.uniform(3.6, 5.2), 16))           # a mass at each branch's end
+        elif depth == 3:
+            masses.append((path[-1], rng.uniform(2.2, 3.2), 7))            # a small one at each twig
         if KIDS[depth] == 0:
             return
         nk = KIDS[depth] + (1 if depth == 2 and rng.random() < 0.3 else 0)
@@ -636,37 +735,49 @@ def oak(b, rng, x, y, z):
             yaw = math.radians(side * rng.uniform(30, 62))
             ca, sa = math.cos(yaw), math.sin(yaw)
             nd = Vector((tang.x * ca - tang.y * sa, tang.x * sa + tang.y * ca, tang.z))
-            nd.z += (0.22 if depth == 0 else 0.12) + rng.uniform(-0.12, 0.12)
+            nd.z += (0.25 if depth == 0 else 0.14) + rng.uniform(-0.12, 0.12)
             Ls = L * rng.uniform(0.55, 0.66)
             branch(q, nd, Ls, radii[i] * 0.7, depth + 1)
     for i in range(7):                                                      # the seven limbs
         top = strand_tops[i]
         yd = -90.0 + 360.0 * i / 7 + rng.uniform(-12, 12)
-        pitch = math.radians(rng.uniform(34, 52))
+        south = max(0.0, -math.sin(math.radians(yd)))                       # 1 = straight at the camera
+        pitch = math.radians(rng.uniform(40, 56) + 16 * south)
         d = Vector((math.cos(math.radians(yd)) * math.cos(pitch), math.sin(math.radians(yd)) * math.cos(pitch),
                     math.sin(pitch)))
-        branch(top, d, rng.uniform(13.0, 16.0), 0.36 * TW * 1.25, 0)
+        branch(top, d, rng.uniform(16.0, 19.0) * (1.0 - 0.3 * south), 0.36 * TW * 1.2, 0)
     cx, cy, cz = CROWN['c']
     rx, ry, rz = CROWN['r']
-    spots = []
-    for p, depth in leaves:                                                 # clusters round the outer branches
-        for _ in range(1):
-            spots.append(p + Vector((rng.gauss(0, 1.3), rng.gauss(0, 1.3), rng.gauss(0.6, 0.9))))
-    for _ in range(200):                                                    # and over the crown's dome
-        a = rng.uniform(0, 2 * math.pi)
-        el = rng.uniform(-0.15, 1.0)
-        u = math.cos(el * math.pi / 2)
-        spots.append(Vector((cx + rx * 0.95 * u * math.cos(a), cy + ry * 0.95 * u * math.sin(a),
-                             cz + rz * 0.98 * math.sin(el * math.pi / 2))))
-    for p in spots:
-        rel = (p.z - (cz - rz)) / (2 * rz) - 0.25 * (p.y - cy) / ry
-        rr = math.sqrt(((p.x - cx) / rx) ** 2 + ((p.y - cy) / ry) ** 2 + ((p.z - cz) / rz) ** 2)
-        m = 'leafS0' if (rel < 0.36 or rr < 0.55) else ('leafS2' if rel > 0.7 else 'leafS1')
-        yaw = math.radians(rng.uniform(-40, 40))
-        f = Vector((CAM.x * math.cos(yaw) - CAM.y * math.sin(yaw), CAM.x * math.sin(yaw) + CAM.y * math.cos(yaw), CAM.z))
-        sz = rng.uniform(5.8, 8.2)
-        card(b, m, tuple(p), tuple(f), sz, sz, roll=rng.uniform(-30, 30))
-    print('  the oak: %d leaf clusters on %d branch points' % (len(spots), len(leaves)))
+    ncard = 0
+    floor_z = z + fork_h + 2.0                                              # no leaves hanging over the trunk
+    for (mc, mr, k) in masses:
+        mc = mc + Vector((0, 0, mr * 0.35))
+        mc.z = max(mc.z, floor_z + mr * 0.6)
+        out = Vector(((mc.x - cx) / rx, (mc.y - cy) / ry, (mc.z - cz) / rz))
+        for _ in range(k):
+            # cards over the mass's outside, more on its top and outer side; a few inside (shade)
+            v = Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1)))
+            if v.length < 1e-6:
+                continue
+            v.normalize()
+            if v.dot(out.normalized() if out.length > 1e-6 else v) < -0.3 and rng.random() < 0.6:
+                v = -v
+            if v.z < -0.5:
+                v.z = -v.z * 0.5
+            depth_ = rng.uniform(0.55, 1.0)
+            p = mc + Vector((v.x * mr, v.y * mr, v.z * mr * 0.75)) * depth_
+            nrm = (v * 0.7 + out * 0.35 + Vector((0, 0, 0.25))).normalized()
+            lit = nrm.dot(SUN)
+            shade = depth_ < 0.7 or v.z < -0.2
+            m = LEAF_SPRITES[0 if shade and lit < 0.5 else (1 if shade else
+                             (2 if lit < 0.45 else (3 if lit < 0.65 else (4 if lit < 0.82 else 5))))][0]
+            yaw = math.radians(rng.uniform(-40, 40))
+            f = Vector((CAM.x * math.cos(yaw) - CAM.y * math.sin(yaw), CAM.x * math.sin(yaw) + CAM.y * math.cos(yaw),
+                        CAM.z))
+            sz = rng.uniform(3.4, 5.0) * (mr / 4.4) ** 0.5
+            card_n(lb, m, tuple(p), tuple(f), sz, sz, tuple(nrm), roll=rng.uniform(-35, 35))
+            ncard += 1
+    print('  the oak: %d leaf cards in %d masses' % (ncard, len(masses)))
 
 
 # ----------------------------------------------------------------------------------------------- skinned part
@@ -851,11 +962,13 @@ def _still(t):
 GAZE = dict(fn=_still, T=LOOP, spans=60)
 EYE_C = (BAG['x'], BAG['y'], BAG['z'])
 
-EXTRA_STATICS = [('front', build_front, 2048), ('grass', build_grass, 2048), ('tree', build_tree, 2048)]
+EXTRA_STATICS = [('front', build_front, 2048), ('grass', build_grass, 2048), ('wood', build_wood, 2048),
+                 ('crown', build_crown, 2048)]
 
-PREVIEW = [((0, -150, 190), (0, 2, 14), 34),                                     # the game's view
+PREVIEW = [((0, -190, 250), (0, 6, 34), 34),                                     # the game's view
            ((0, -95, 48), (0, -20, 14), 40),                                       # Bag End's front
            ((-120, -120, 100), (0, 0, 22), 38),                                    # from the south-west
-           ((0, -80, 95), (TREE[0], TREE[1], 62), 40),                             # the oak
+           ((0, -120, 150), (TREE[0], TREE[1], 82), 40),                           # the oak
+           ((-40, -70, 70), (TREE[0], TREE[1], 66), 40),                           # its trunk
            ((14, -52, 14), (0, -24, 8), 34)]                                       # the door
 PREVIEW_EYE = [((0, -60, 30), (0, -26, 2), 36)]

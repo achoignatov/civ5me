@@ -570,6 +570,17 @@ are `TimedTrigger` files on bones listed in `BoneUsage` (as the stock gold mine 
   cut sits 1 unit BEHIND the wall's face (the step hides behind the wall) and softens into the banks beyond its ends.
   The candle flicker's `fScrollTime` is now its 24 s loop. Thin tubes still double in the bake: the oak (4 orders, 7
   limbs, 838 leaf cards) is 30.5k baked with SIDES (8, 6, 4, 4).
+  **v12b (same day, the user: hill taller and wider on top, the tree "a bunch of leaves floating" without a trunk,
+  taller, more realistic leaves and grass):** the bell 54 high, `0.7 exp(-q^1.4) + 0.3 exp(-q)` (a broad top, a
+  Gaussian skirt); the front held at `WALL_H` 21 with a turf bank climbing behind it (`BANK` 1.25) = room above the
+  house. The oak is TWO extra statics, `wood` (bark relief like Treebeard's, 28.6k) and `crown` (3,339 cards, 13.4k),
+  built by one `oak(wb, lb, ...)` run twice with the same random draws (`_Null` builder for the other half); bare
+  trunk to `FORK_H` 24 (girth 3.3), limbs towards the camera shorter and steeper and no leaves below the fork + 2, so
+  the trunk shows from the game's camera; foliage in ~370 lumpy MASSES of small cards, each card's normal = the
+  outside of its mass (`card_n` / `CARD_N`, looked up by position in `normals`), the painting chosen by that light
+  (six `leaf_cluster` variants). Grass: 6,800 single cards in six kinds, each lit by the hill's surface normal under
+  it, kinds by sun-facing, height and flower drifts. `bake.py`: a builder's `sprite_v` gives a cards-only part a
+  taller sprite strip (a grid of 512 slots: 0.75 = 12 at 2048). Top of the tree ~110.
 
 ## 5. Making a model
 

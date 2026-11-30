@@ -555,7 +555,7 @@ def _object(b, glow):
     # the top strip of the texture is kept free for SWATCHES (see process), the bottom one for SPRITES (if any):
     # shrink the layout between them
     me = ob.data
-    lo = SPRITE_V if spr else 0.0
+    lo = getattr(b, 'sprite_v', SPRITE_V) if spr else 0.0      # a cards-only part may give sprites more rows
     for d in me.uv_layers.active.data:
         d.uv = (d.uv[0], lo + d.uv[1] * (1.0 - SWATCH_V - lo))
     return ob
@@ -845,7 +845,10 @@ def _sprites(b, me, px, spr, diff, ao, emit, alpha):
     spec/refl), its cut-out into the alpha, and point the cards' UVs at it. Transparent texels take the sprite's mean
     colour, so the mip-maps don't grow dark fringes round the cut-out."""
     sh = int(round(px * SPRITE_V))
-    assert len(spr) * sh <= px, 'at most %d sprite materials' % (px // sh)
+    # slots of sh x sh in rows from the bottom; b.sprite_v (Bag End v12's grass and leaves, parts of cards only) gives
+    # the strip more rows, so more paintings (variety) fit: 0.75 = 3 rows of 4 at 2048
+    per_row, nrows = px // sh, max(1, int(round(getattr(b, 'sprite_v', SPRITE_V) * px)) // sh)
+    assert len(spr) <= per_row * nrows, 'at most %d sprite materials' % (per_row * nrows)
     sl = me.uv_layers['SPRITE'].data
     uvd = me.uv_layers['UVMap'].data
     pad = 2.0 / px
@@ -860,8 +863,9 @@ def _sprites(b, me, px, spr, diff, ao, emit, alpha):
         mean = (rgb * a[..., None]).sum((0, 1)) / max(1e-6, a.sum())
         rgb = np.where(a[..., None] > 0.02, rgb, mean)
         lin = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
-        x0 = k * sh
-        rows = slice(px - sh, px)                                         # bottom rows (arrays are top row first)
+        x0 = (k % per_row) * sh
+        y0 = (k // per_row) * sh                                          # slot row, counted from the bottom
+        rows = slice(px - y0 - sh, px - y0)                               # (arrays are top row first)
         diff[rows, x0:x0 + sh, :3] = lin
         ao[rows, x0:x0 + sh] = 1.0
         emit[rows, x0:x0 + sh, 0] = p.get('spec') if p.get('spec') is not None else 0.15
@@ -874,7 +878,7 @@ def _sprites(b, me, px, spr, diff, ao, emit, alpha):
             for li in poly.loop_indices:
                 su, sv = sl[li].uv
                 uvd[li].uv = ((x0 + pad * px + su * (sh - 2 * pad * px)) / px,
-                              (pad * px + sv * (sh - 2 * pad * px)) / px)
+                              (y0 + pad * px + sv * (sh - 2 * pad * px)) / px)
     n = sum(1 for poly in me.polygons if poly.material_index in spr)
     print('bake: %d card faces on %d sprite(s)' % (n, len(spr)))
     return alpha

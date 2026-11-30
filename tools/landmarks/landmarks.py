@@ -155,7 +155,7 @@ ALL_LANDMARKS = [
     # v12 (2026-11-30): the Gauss-bell hill spills over the W, E, NW and NE tiles (+-64 east-west), never over the
     # river to the south; the oak on the summit reaches ~80. preview_hex = the real tiles drawn in the preview.
     dict(key='BAG_END', title='Bag End', module='bag_end', model='MEC_LM_BagEnd', scale=0.25,
-         envelope=dict(hex_in=70.0, hex_out=70.0 / 0.8660254, max_height=100.0, min_z=-3.0, max_verts=31900,
+         envelope=dict(hex_in=70.0, hex_out=70.0 / 0.8660254, max_height=140.0, min_z=-3.0, max_verts=31900,
                        max_tris=48000, preview_hex=33.6),
          name_keys=[], aliases=[], animated=True, enabled=False),
     # 2026-11-25: Treebeard with Merry and Pippin (models/treebeard.py), the landmark of the city-state of Entwood:
