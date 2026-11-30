@@ -292,6 +292,9 @@ def main():
             c = hips if smooth_c is None else 0.75 * smooth_c + 0.25 * hips
             smooth_c = c
             loc, tgt, lens = c + np.array([-16.0, 0.0, 1.5]), c, 45
+        elif view.startswith('track:'):       # a camera locked to him at an offset 'track:dx,dy,dz' (no lag)
+            off = np.array([float(v) for v in view[6:].split(',')])
+            loc, tgt, lens = hips + off, hips + np.array([0, 0, 0.3]), 50
         elif view == 'close':                 # the game's angle, zoomed on the prow
             loc, tgt, lens = np.array([0.0, -95.0, 150.0]), np.array([0.0, -22.0, 62.0]), 50
         else:                                 # the game's camera, the whole city

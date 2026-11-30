@@ -230,6 +230,7 @@ def main():
         src = motion
     rec, rep = measure(src, motion)
     summary(rec, rep, motion)
+    fall_clearance(rec, motion)
     os.makedirs(OUTD, exist_ok=True)
     tag = opt('--out', 'check')
     a, b, n = (float(x) for x in opt('--sheet', '0.0,1.0,24').split(','))
@@ -237,9 +238,6 @@ def main():
     for v in opt('--views', 'side,front').split(','):
         print(draw_sheet(rec, motion, times, os.path.join(OUTD, '%s_%s.png' % (tag, v)), view=v))
 
-
-if __name__ == '__main__':
-    main()
 
 
 # --------------------------------------------------------------------------------------------- the prow's rock
@@ -289,3 +287,7 @@ def fall_clearance(rec, motion):
     print('fall vs the gatehouse roof (before he is hidden): %d samples %s' % (len(roof), roof[:6]))
     print('fall vs the prow: deepest %.3f at %s; inside at %d samples %s' % (worst[0], worst[1], len(hits),
                                                                          sorted(set(hits))[:10]))
+
+
+if __name__ == '__main__':
+    main()

@@ -442,6 +442,19 @@ are `TimedTrigger` files on bones listed in `BoneUsage` (as the stock gold mine 
     -90 so he lies along the prow's face, head west), back arched, head up, arms clawing forward/back (not out: the
     face is north of him, the gatehouse roof south), legs trailing and kicking; `denethor_check` now also checks the
     gatehouse roof (no part over it above z 14.3 before he is hidden).
+  - *v4 (2026-11-30): a CLOAK, not a robe; no turn in the fall.* The user meant a cape: the long skirt and bell
+    sleeves are gone (a belted tunic to mid-thigh, `tunic_skirt`, skinned hips -> thighs; close sleeves). The cloak
+    (`denethor_body.cloak`, after the film's over-robes: black velvet, grey satin lining = its own material
+    `dCapeIn`, near-black fur) hangs from under a fur mantle (`MANTLE`, standing up behind the neck) to his heels, open
+    in front, two sooted silver clasps and a chain across the chest. Rig: the four skirt bones became `cape_ul/ur`
+    (children of the chest, hinged across the shoulder blades) and `cape_ll/lr` (hinged at the small of the back);
+    `Motion2._cape` simulates both halves (pendulums towards gravity + the wind of his motion, legs/arms push the
+    cloth out at most 14 rad/s: an instant shove made it whirl). Fall: `FALL_YAW` 0 (the user: keep facing the way he
+    jumped). Facing south his legs trail at the prow's face and his head points at the gatehouse, so: leap out at
+    4 u/s, dive to 60 degrees (not 87), thighs forward and knees less bent, right himself to 30 degrees low down
+    and drift 1.4 units back north (`DRIFT_BACK`) behind the gatehouse. `denethor_check` now really runs its
+    prow/roof test (it sat after `__main__`): prow 0 samples, roof 2 at the hiding instant. `preview_denethor
+    --view track:dx,dy,dz` locks the camera to him.
   - *Build:* `build_skins` now takes `EXTRA_STATICS` + a module's `idle_samples`; `LM_CACHE=1` reuses the baked city
     (`build/landmarks/work/cache`), `LM_FAST=1` skips the big preview: a motion change rebuilds in ~25 s.
   - *Untested in game:* a 30-bone skinned figure beside five extra statics (Smaug v9's layout drew); 500-span rotation

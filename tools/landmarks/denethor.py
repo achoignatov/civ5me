@@ -75,18 +75,25 @@ PARENT = {'mover': 'root', 'hips': 'mover', 'spine': 'hips', 'chest': 'spine', '
 for _s in 'lr':
     PARENT.update({'uarm_' + _s: 'chest', 'farm_' + _s: 'uarm_' + _s, 'thigh_' + _s: 'hips',
                    'shin_' + _s: 'thigh_' + _s, 'foot_' + _s: 'shin_' + _s, 'toe_' + _s: 'foot_' + _s})
-# v2 (2026-11-30, the robe): the skirt of his robe hangs from four PANEL bones on the hips (front, back, left, right),
-# driven by a little cloth simulation (Motion2._skirt); the 32-bone budget pays for them with the clavicles and wrists
-SKIRT = {'skirt_f': np.array([0.0, -1.0, 0.0]), 'skirt_b': np.array([0.0, 1.0, 0.0]),
-         'skirt_l': np.array([1.0, 0.0, 0.0]), 'skirt_r': np.array([-1.0, 0.0, 0.0])}   # outward, pelvis frame
-SKIRT_PIVOT = _j(0, 0.006, 0.565)
-SKIRT_HEM_Z = 0.13 * H
-SKIRT_HEM_R = {'skirt_f': 0.142 * H, 'skirt_b': 0.142 * H, 'skirt_l': 0.172 * H, 'skirt_r': 0.172 * H}
-for _k in SKIRT:
-    REST[_k] = SKIRT_PIVOT.copy()
-    PARENT[_k] = 'hips'
+# v3 (2026-11-30, the user: "I meant cape. Denethor is wearing a cape, not robes"): the long robe's skirt is gone (a
+# belted tunic to mid-thigh now, skinned to the hips and thighs); a Steward's CLOAK hangs from his shoulders to his
+# ankles, open in front, under a dark fur mantle. Four bones carry it, the four skirt panels' budget (32 in all): an
+# UPPER segment per side hinged across his shoulder blades (child of the chest) and a LOWER one hinged at the small
+# of his back (child of the upper): the cloth bends at the waist. Motion2._cape: a little cloth simulation.
+CAPE_TOP_Z = 0.805                       # figure units (/H): the hinge across the shoulder blades
+CAPE_MID_Z = 0.45                        # the second hinge
+CAPE_HEM_Z = 0.055                       # the hem at the back: just above his heels
+CAPE_Y = 0.078                           # the hinges' depth behind the spine
+CAPE = ['cape_ul', 'cape_ur', 'cape_ll', 'cape_lr']
+for _s, _sx in (('l', 1.0), ('r', -1.0)):
+    REST['cape_u' + _s] = _j(0.06 * _sx, CAPE_Y, CAPE_TOP_Z)
+    REST['cape_l' + _s] = _j(0.07 * _sx, CAPE_Y + 0.012, CAPE_MID_Z)
+    PARENT['cape_u' + _s] = 'chest'
+    PARENT['cape_l' + _s] = 'cape_u' + _s
+L_CAPE_U = (CAPE_TOP_Z - CAPE_MID_Z) * H
+L_CAPE_L = (CAPE_MID_Z - CAPE_HEM_Z) * H
 BODY = ['hips', 'spine', 'chest', 'neck', 'head'] + [b + '_' + s for s in 'lr' for b in
-                                                     ('uarm', 'farm', 'thigh', 'shin', 'foot', 'toe')] + list(SKIRT)
+                                                     ('uarm', 'farm', 'thigh', 'shin', 'foot', 'toe')] + CAPE
 # effect bones: children of the mover, never turning (flames always stream UP), following points of the body
 FX = {'fxhips': 'hips', 'fxchest': 'chest', 'fxhead': 'head', 'fxarml': 'farm_l', 'fxarmr': 'farm_r',
       'fxlegl': 'shin_l', 'fxlegr': 'shin_r', 'fxthil': 'thigh_l', 'fxthir': 'thigh_r'}     # 32 bones in all
@@ -494,11 +501,20 @@ HIP_RUN = 0.468 * H                       # the pelvis (hips bone) over the grou
 BOB = 0.021 * H                           # its rise and fall, half
 TAKEOFF_T = 0.27                          # the takeoff stance
 TAKEOFF_ANGLE = math.radians(64.0)        # the pushing leg at toe-off, from the horizontal
-V_TAKEOFF = (1.0, 3.5)                     # (forward, up) units/s as he leaves the lookout
+V_TAKEOFF = (4.0, 3.5)                     # (forward, up) units/s as he leaves the lookout
 DRIFT_TAU = 0.45                          # his forward drift dies away (the fall is straight down the prow's face)
 VT = 33.0                                 # terminal speed (units/s)
 HIDE_Z = -11.0                            # deep enough under the game's ground for the flames too
-FALL_YAW = math.radians(-90.0)             # how far he turns as he falls
+# v4 (2026-11-30, the user: "the model should keep facing the same direction while falling, which it was facing when
+# it jumped"): no turn in the air. He faces south all the way down, so his trailing legs point at the prow's face
+# (north) and his head at the gatehouse (south). To clear both he leaps out harder, dives at a steeper angle, then
+# rights himself a little low down, drifting back behind the gatehouse (DRIFT_BACK: ~0.4 m over 2 s, unseen from the
+# game's camera)
+FALL_PITCH = 60.0                         # the dive: his long axis this far from the vertical
+FALL_PITCH_LATE = 30.0                    # ... and low down, before he passes behind the gatehouse
+FALL_LEAN = 0.0                           # degrees he comes to lie on his side (v3: 18, along the face)
+DRIFT_BACK = 1.4                          # units back towards the face (north) late in the fall
+FALL_YAW = 0.0                            # v4 (the user): he keeps facing the way he jumped (south)
 SIDES = {'l': 1.0, 'r': -1.0}
 
 
@@ -739,7 +755,9 @@ class Motion:
             p[2] += vz * dt
             p[:2] += vh * math.exp(-(t - self.t_TO) / DRIFT_TAU) * dt
             t += dt
-            out.append((t, p.copy()))
+            q = p.copy()
+            q[1] += DRIFT_BACK * smooth((t - self.t_TO - 1.6) / 1.6)
+            out.append((t, q))
         self.fall_t = np.array([o[0] for o in out])
         self.fall_p = np.array([o[1] for o in out])
         self.t_gone = t                                              # he is deep under the ground
@@ -1081,6 +1099,8 @@ class Motion2(Motion):
         for s, ph in (('l', 0.0), ('r', 2.3)):
             w = 2 * math.pi * 0.85 * tau + ph
             f0, fa = 88.0 * (1 - arch) + 45.0 * arch, 58.0 * (1 - arch) + 40.0 * arch
+            late = smooth((tau - 2.2) / 0.9)          # v4: low down, arms flung up over his head (not over the roof)
+            f0, fa = f0 + (150.0 - f0) * late, fa + (22.0 - fa) * late
             prm[s + 'f'] = (f0 + fa * math.sin(w)) * D2R
             # belly-down his arms claw forward and back, not straight out (the prow's face is a body-length away)
             prm[s + 'a'] = (72.0 * (1 - arch) + 16.0 * arch + 8.0 * math.sin(2 * math.pi * 0.63 * tau +
@@ -1150,11 +1170,11 @@ class Motion2(Motion):
 
     # ------------------------------------------------------------------------------------------- the pose at t
     def pose(self, t):
-        """(pelvis, {bone: local rotation}): the body, then the robe's skirt panels."""
+        """(pelvis, {bone: local rotation}): the body, then the cloak."""
         t = t % LOOP
         P, L = self.pose_body(t)
         L = dict(L)
-        L.update(self.skirt_at(t))
+        L.update(self.cape_at(t))
         return P, L
 
     def pose_body(self, t):
@@ -1165,71 +1185,110 @@ class Motion2(Motion):
             return self.pose_fall(t)
         return self.pose_hidden(t)
 
-    # ------------------------------------------------------------------------------------------- the robe's skirt
-    def skirt_at(self, t):
-        if not hasattr(self, '_sk'):
-            self._skirt()
-        ts, psi = self._sk
+    # ------------------------------------------------------------------------------------------- the cloak
+    def cape_at(self, t):
+        if not hasattr(self, '_cp'):
+            self._cape()
+        ts, A = self._cp
+        tt = t % LOOP
         out = {}
-        for j, k in enumerate(SKIRT):
-            a = float(np.interp(t % LOOP, ts, psi[:, j]))
-            out[k] = axis_angle(np.cross(SKIRT[k], np.array([0.0, 0.0, 1.0])), a)
+        for j, s in enumerate('lr'):
+            au, al, su, sl = (float(np.interp(tt, ts, A[:, 4 * j + c])) for c in range(4))
+            out['cape_u' + s] = ry(su) @ rx(au)
+            out['cape_l' + s] = ry(sl - su) @ rx(al - au)
         return out
 
-    def _skirt(self):
-        """Each panel swings about the hips (its angle psi, outwards +) as a damped pendulum (about 2 Hz, a little
-        under-damped: cloth sways and settles) towards where gravity and the wind of his motion would lay it (it
-        streams back as he runs, up behind him in the fall); it can never pass through his legs: the knees, shins and
-        heels push it out (hard constraint). Simulated over two loops (the second is kept: periodic)."""
+    def _cape(self):
+        """The cloak's two halves, each two hinged segments. Every segment's angle (about the chest's left-right axis,
+        + = its lower end swings BACK, measured in the chest's frame: the lower one absolute, not from the upper)
+        follows a damped pendulum (heavy wool and velvet: 1.3 Hz upper, 1.7 Hz lower, a little under-damped) towards
+        where gravity and the wind of his motion lay it: it streams out behind him as he runs and billows up off his
+        back as he falls. Hard constraints: never into his back, never through his legs or arms (the knees, heels,
+        elbows behind him push it out). A small sideways flare (about the forward axis) flutters with the wind.
+        Simulated over two loops (the second is kept: periodic)."""
         dt = 1.0 / FPS
         n = int(round(LOOP * FPS))
         ts = np.arange(n + 1) * dt
-        up = np.array([0.0, 0.0, 1.0])
-        drop = SKIRT_PIVOT[2] - SKIRT_HEM_Z
-        a0 = {k: math.atan2(SKIRT_HEM_R[k], drop) for k in SKIRT}
-        clr = 0.05 * H
-        w0, zeta, k_air = 2 * math.pi * 1.9, 0.45, 0.0045
-        psi = np.zeros(len(SKIRT))
-        vel = np.zeros(len(SKIRT))
-        out = np.zeros((n + 1, len(SKIRT)))
+        Y, Z = np.array([0.0, 1.0, 0.0]), np.array([0.0, 0.0, 1.0])
+        k_air = 0.0075                                          # the run (~11 u/s) lays it back ~40 degrees
+        clr = 0.04 * H
+        w_u, w_l, zeta = 2 * math.pi * 1.3, 2 * math.pi * 1.7, 0.4
+        PUSH = 14.0                                             # rad/s: how fast a limb can shove the cloth out
+        st = {s: [0.0, 0.0, 0.0, 0.0] for s in 'lr'}           # au, vu, al, vl
+        fl = {s: [0.0, 0.0] for s in 'lr'}                      # flare, its velocity
+        out = np.zeros((n + 1, 8))
         prevP = None
+        n_fl = {s: Noise(91 + i, freqs=(1.3, 2.1, 3.7), amps=(0.5, 0.3, 0.2)) for i, s in enumerate('lr')}
         for loop in range(2):
             for i, t in enumerate(ts):
                 tt = t % LOOP
                 P, L = self.pose_body(tt)
                 W, R = fk(P - REST['hips'], L)
-                Rh = R['hips']
-                piv = W['hips'] + Rh @ (SKIRT_PIVOT - REST['hips'])
+                Rc = R['chest']
                 v = np.zeros(3) if prevP is None else (P - prevP) / dt
-                if np.linalg.norm(v) > 60.0:                        # the hidden jumps of the return: no wind
+                if np.linalg.norm(v) > 60.0:                    # the hidden jumps of the return: no wind
                     v = np.zeros(3)
                 prevP = P
-                g = -up - v * np.linalg.norm(v) * k_air
-                gp = Rh.T @ g
-                pts = []
+                g = -Z - v * np.linalg.norm(v) * k_air
+                gc = Rc.T @ g
+                target = math.atan2(gc @ Y, -(gc @ Z)) if math.hypot(gc[1], gc[2]) > 1e-6 else 0.0
+                wind = min(1.0, float(np.linalg.norm(v)) / 25.0)
+                # obstacles in the chest frame: points of his legs and arms (with the half they can touch)
+                obs = {'l': [], 'r': []}
                 for sd in 'lr':
                     th, sh, ft = W['thigh_' + sd], W['shin_' + sd], W['foot_' + sd]
-                    for q in (0.5 * (th + sh), sh, sh + 0.33 * (ft - sh), sh + 0.66 * (ft - sh), ft):
-                        pts.append(Rh.T @ (q - piv))
-                for j, k in enumerate(SKIRT):
-                    nrm = SKIRT[k]
-                    target = math.atan2(gp @ nrm, -(gp @ up)) if np.linalg.norm(gp) > 1e-6 else 0.0
-                    target = min(max(target, -0.12), 1.45)
-                    leg = -1.0
-                    for q in pts:
-                        hq = -(q @ up)
-                        if 0.03 * H < hq < drop * 1.05:
-                            leg = max(leg, math.atan2(q @ nrm + clr, hq) - a0[k])
-                    acc = w0 * w0 * (target - psi[j]) - 2 * zeta * w0 * vel[j]
-                    vel[j] += acc * dt
-                    psi[j] += vel[j] * dt
-                    if psi[j] < leg:                                # the legs push the cloth out
-                        vel[j] = max(vel[j], (leg - psi[j]) / dt * 0.5)
-                        psi[j] = leg
-                    psi[j] = min(psi[j], 1.5)
-                    out[i, j] = psi[j]
-        self._sk = (ts, out)
-
+                    hl = ft + R['foot_' + sd] @ HEEL_PT
+                    for q in (0.5 * (th + sh), sh, sh + 0.5 * (ft - sh), ft, hl):
+                        obs[sd].append(Rc.T @ (q - W['chest']) + REST['chest'])
+                    ua, fa = W['uarm_' + sd], W['farm_' + sd]
+                    hd = fa + R['farm_' + sd] @ (REST['hand_' + sd] - REST['farm_' + sd])
+                    for q in (0.5 * (ua + fa), fa, 0.5 * (fa + hd), hd):
+                        qc = Rc.T @ (q - W['chest']) + REST['chest']
+                        if abs(qc[0]) < 0.19 * H:                # only where the cloak is
+                            obs[sd].append(qc)
+                for j, sd in enumerate('lr'):
+                    au, vu, al, vl = st[sd]
+                    piv = REST['cape_u' + sd]
+                    tu = min(max(target, -0.05), 2.0)
+                    tl = min(max(target + 0.12 * wind, -0.05), 2.35)    # the lower half lifts further in the wind
+                    # constraints: the upper segment from the back (and the arms), the lower from the legs
+                    lim_u, lim_l = 0.0, -0.3
+                    mid = piv + rx(au) @ np.array([0.0, 0.0, -L_CAPE_U])
+                    for q in obs[sd]:
+                        d = q - piv
+                        hq = -(d @ Z)
+                        if 0.12 * H < hq < L_CAPE_U * 1.05:           # not round the hinge itself
+                            lim_u = max(lim_u, math.atan2(d @ Y + clr, hq))
+                        d2 = q - mid
+                        h2 = -(d2 @ Z)
+                        if 0.06 * H < h2 < L_CAPE_L * 1.05:
+                            lim_l = max(lim_l, math.atan2(d2 @ Y + clr, h2))
+                    lim_u, lim_l = min(lim_u, 1.2), min(lim_l, 1.5)
+                    vu += (w_u * w_u * (tu - au) - 2 * zeta * w_u * vu) * dt
+                    au += vu * dt
+                    if au < lim_u:                                 # pushed out, at most PUSH rad/s
+                        au += min(lim_u - au, PUSH * dt)
+                        vu = max(vu, 0.0)
+                    au = min(au, 2.2)
+                    # the lower segment: towards its target, and pulled along by the upper one (the cloth is one)
+                    vl += (w_l * w_l * (tl - al) + 0.6 * w_l * w_l * (au - al) - 2 * zeta * w_l * vl) * dt
+                    al += vl * dt
+                    lim_l = max(lim_l, au - 0.35)                  # the cloth folds only so far at the waist
+                    if al < lim_l:
+                        al += min(lim_l - al, PUSH * dt)
+                        vl = max(vl, 0.0)
+                    al = min(al, au + 0.9, 2.5)
+                    st[sd] = [au, vu, al, vl]
+                    # the flare: out to its side, fluttering with the wind
+                    sx = -1.0 if sd == 'l' else 1.0                 # ry(-a) swings +X: the left half out
+                    ft_ = sx * (0.04 + 0.14 * wind * (0.6 + 0.4 * n_fl[sd](tt * 1.7)))
+                    f, fv = fl[sd]
+                    w_f = 2 * math.pi * 1.5
+                    fv += (w_f * w_f * (ft_ - f) - 2 * 0.35 * w_f * fv) * dt
+                    f += fv * dt
+                    fl[sd] = [f, fv]
+                    out[i, 4 * j:4 * j + 4] = (au, al, 0.6 * f, f)
+        self._cp = (ts, out)
 
     def pose_ground(self, t):
         if t < self.t_N:
@@ -1262,14 +1321,15 @@ class Motion2(Motion):
         then rocks a little about that attitude as his limbs flail."""
         tau = t - self.t_TO
         n = self.noise
-        p_in = 15.0 + 72.0 * smoother(tau / 1.15)                         # angular momentum from the push
+        p_in = 15.0 + (FALL_PITCH - 15.0) * smoother(tau / 1.15)         # angular momentum from the push
         rock = smooth((tau - 0.9) / 0.6)
+        p_in += (FALL_PITCH_LATE - FALL_PITCH) * smooth((tau - 1.7) / 1.3)  # righting himself low down
         pitch = (p_in + rock * (5.0 * math.sin(2 * math.pi * 0.42 * tau + 0.6) +
                                 3.0 * n['fl_p'](0.9 * t))) * D2R
-        yaw = FALL_YAW * smoother(tau / 1.2) + rock * 6.0 * D2R * n['fl_y'](t)
+        yaw = FALL_YAW * smoother(tau / 1.2) + rock * 3.0 * D2R * n["fl_y"](t)
         # rocking about his long axis, and leaning on his right side (north, the rock) as the fall goes on
         roll = (rock * 9.0 * math.sin(2 * math.pi * 0.33 * tau + 1.1) + 4.0 * n['fl_r'](t)
-                + 18.0 * smooth((tau - 1.2) / 1.5)) * D2R
+                + FALL_LEAN * smooth((tau - 1.2) / 1.5)) * D2R
         R = rz(yaw) @ ry(roll) @ rx(pitch)
         return slerp_m(self.R_TO, R, smooth(tau / 0.15)) if tau < 0.15 else R
 
@@ -1279,9 +1339,10 @@ class Motion2(Motion):
         L = {}
         for s, ph in (('l', 0.0), ('r', 2.6)):
             w = 2 * math.pi * 0.95 * tau + ph
-            L.update(leg_locals(s, (8.0 + 22.0 * math.sin(w)) * D2R,
+            # v4: thighs a little forward, knees less bent (facing south his feet trail at the prow's face)
+            L.update(leg_locals(s, (24.0 + 13.0 * math.sin(w)) * D2R,
                                 (9.0 + 5.0 * math.sin(2 * math.pi * 0.45 * tau + ph)) * D2R,
-                                max(8.0, 38.0 + 28.0 * math.sin(w + 0.9)) * D2R,
+                                max(8.0, 26.0 + 18.0 * math.sin(w + 0.9)) * D2R,
                                 (30.0 + 12.0 * math.sin(w + 0.6)) * D2R, (10.0 * SIDES[s]) * D2R))
         return L
 
