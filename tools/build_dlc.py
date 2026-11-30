@@ -15,7 +15,7 @@ How the mod parts are translated (DLC packages only accept XML data, no SQL, no 
   * in-game Lua: InGame.lua is overridden through a UISkin (like EUI / MP mod packs) to load the scripts.
   * loading screen: LoadScreen.lua is overridden in the front-end skin so chosen Dawn of Man pictures fill the screen.
 """
-import os, re, sys, shutil, sqlite3, hashlib, zipfile, collections, uuid
+import os, re, sys, glob, shutil, sqlite3, hashlib, zipfile, collections, uuid
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
@@ -286,6 +286,7 @@ def build_lua():
         hook += 'table.insert(g_uiAddins, ContextPtr:LoadNewContext("MEC_Landmarks"));\n'
     if LANDMARK_IMPROVEMENTS:
         hook += 'table.insert(g_uiAddins, ContextPtr:LoadNewContext("%s"));\n' % improvements.LUA[:-4]
+        hook += 'table.insert(g_uiAddins, ContextPtr:LoadNewContext("MEC_FallLeader"));\n'
     if '--redraw-button' in sys.argv:    # opt-in debug buttons (legacy empty-tile debugging)
         for ext in ('.lua', '.xml'):
             shutil.copy2(os.path.join(HERE, 'landmarks', 'MEC_RedrawCities' + ext), ui)
@@ -308,27 +309,55 @@ def build_lua():
     build_loadscreen()
     if LANDMARK_IMPROVEMENTS:
         build_capture_popup()
-
-
-PUPPET_STOCK = os.path.join(ROOT, 'vendor', 'civ5', 'PuppetCityPopup_BNW.lua')  # DLC/Expansion2/UI/InGame/PopupsGeneric
+        build_leader_hold()
 
 
 def build_capture_popup():
-    """In-game override of BNW's PuppetCityPopup.lua (the Annex / Puppet / Raze popup), at the same relative path
-    (InGame/PopupsGeneric/, which GenericPopup.lua includes by pattern): while a landmark's fall plays on the captured
-    city's tile (Denethor, 2026-11-30), the popup waits (tools/landmarks/MEC_FallPopup.lua)."""
-    ps = open(PUPPET_STOCK, encoding='latin-1', newline='').read()
-    fall = open(os.path.join(HERE, 'landmarks', 'MEC_FallPopup.lua'), encoding='utf-8').read().replace('\n', '\r\n')
-    head = 'PopupLayouts[ButtonPopupTypes.BUTTONPOPUP_CITY_CAPTURED] = function(popupInfo)'
-    hook = '\tif newCity == nil then\r\n\t\treturn false;\r\n\tend\r\n'
-    assert ps.count(head) == 1 and ps.count(hook) == 1, 'stock PuppetCityPopup.lua changed'
-    ps = ps.replace(head, fall + '\r\n' + head, 1)
-    ps = ps.replace(hook, hook + '\r\n\t-- Middle-earth: hold the popup while a landmark\'s fall plays (MEC_FallPopup)\r\n'
-                    '\tif not popupInfo.MEC_FallShown and MEC_IsFallPlot(newCity:Plot()) then\r\n'
-                    '\t\tMEC_DelayPopup(popupInfo, newCity:Plot());\r\n\t\treturn false;\r\n\tend\r\n', 1)
+    """Denethor's fall (2026-11-30): the Annex / Puppet / Raze popup waits until the fall has played. GenericPopup.lua
+    includes every InGame/PopupsGeneric/*Popup.lua (base, Expansion2 and ours, in an order that changes), so we add
+    MECFallHoldPopup.lua, which wraps whatever capture layout ends up there (replacing PuppetCityPopup.lua failed:
+    in one session ours loaded first and the stock one won)."""
     d = os.path.join(OUT, 'UI', 'InGame', 'PopupsGeneric')
     os.makedirs(d, exist_ok=True)
-    open(os.path.join(d, 'PuppetCityPopup.lua'), 'w', encoding='latin-1', newline='').write(ps)
+    shutil.copy2(os.path.join(HERE, 'landmarks', 'MECFallHoldPopup.lua'), d)
+
+
+LEADER_SCREENS = [   # (vendored stock file, its path under the pack's UI/, wrap the root's messages = forward them)
+    ('LeaderHeadRoot_BNW.lua', 'InGame/LeaderHead/LeaderHeadRoot.lua', True),     # DLC/Expansion2/UI/...
+    ('DiscussionDialog_BNW.lua', 'InGame/LeaderHead/DiscussionDialog.lua', False),  # DLC/Expansion2/UI/...
+    ('DiploTrade_base.lua', 'InGame/LeaderHead/DiploTrade.lua', False),             # UI/... (BNW has none)
+]
+
+
+def build_leader_hold():
+    """Denethor's fall (2026-11-30): leader messages (Aragorn's defeat) wait until the fall has played, then show
+    (MEC_FallLeader context: the leader's scene picture + his words), then the Annex / Puppet popup. The stock leader
+    screens get MEC_LeaderHold.lua and their AILeaderMessage handler wrapped; the context gets the leaders' pictures
+    (each leader's scene XML names its FallbackImage)."""
+    hold = open(os.path.join(HERE, 'landmarks', 'MEC_LeaderHold.lua'), encoding='utf-8').read()
+    for src, rel, forward in LEADER_SCREENS:
+        txt = open(os.path.join(ROOT, 'vendor', 'civ5', src), encoding='latin-1', newline='').read()
+        nl = '\r\n' if '\r\n' in txt else '\n'
+        add = 'Events.AILeaderMessage.Add( LeaderMessageHandler );'
+        assert txt.count(add) == 1 and not txt.lstrip().startswith('--[['), ('stock leader screen changed', src)
+        txt = txt.replace(add, 'Events.AILeaderMessage.Add( MEC_HeldLeaderMessage( LeaderMessageHandler, %s ) );'
+                          % ('true' if forward else 'false'), 1)
+        txt = hold.replace('\n', nl) + nl + txt
+        dst = os.path.join(OUT, 'UI', *rel.split('/'))
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        open(dst, 'w', encoding='latin-1', newline='').write(txt)
+    images = {}
+    for f in glob.glob(os.path.join(ROOT, 'dist', 'Middle Earth MP (v 1)', '**', '*_scene.xml'), recursive=True):
+        m = re.search(r'FallbackImage="([^"]+)"', open(f, encoding='utf-8', errors='replace').read())
+        if m:
+            images[os.path.basename(f).lower()] = m.group(1)
+    assert images, 'no leader scene pictures found'
+    lua = open(os.path.join(HERE, 'landmarks', 'MEC_FallLeader.lua'), encoding='utf-8').read()
+    table = 'g_MEC_LeaderImages = { %s }' % ', '.join('["%s"] = "%s"' % kv for kv in sorted(images.items()))
+    assert lua.count('-- @@LEADER_IMAGES@@') == 1
+    lua = re.sub(r'^-- @@LEADER_IMAGES@@.*$', lambda m_: table, lua, count=1, flags=re.M)
+    open(os.path.join(OUT, 'UI', 'MEC_FallLeader.lua'), 'w', encoding='utf-8').write(lua)
+    shutil.copy2(os.path.join(HERE, 'landmarks', 'MEC_FallLeader.xml'), os.path.join(OUT, 'UI'))
 
 
 def build_loadscreen():
@@ -518,6 +547,8 @@ def build_landmark_improvements():
     assert not errs, errs
     added = {'Improvements': len(rows), 'ArtDefine_LandmarkTypes': len(rows), 'ArtDefine_StrategicView': len(rows),
              'ArtDefine_Landmarks': 2 * len(rows)}
+    if any(r.get('fall_of') for r in rows):      # v5: the fall ward (one building + its class)
+        added.update({'Buildings': 1, 'BuildingClasses': 1})
     for t, n in before.items():
         now = db.execute('select count(*) from "%s"' % t).fetchone()[0]
         assert now == n + added.get(t, 0), (t, n, now)

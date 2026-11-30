@@ -1,0 +1,20 @@
+<Asset>
+	<Mesh file="MEC_DenethorFall.gr2"/>
+	<Animation file="MEC_DenethorFall_Fall.gr2" name="IdleA" ec="1000" source="Max"/>
+	<Texture file="FX_Blk_Blk4x4.dds"/>
+	<Texture file="FX_Wht_Wht4x4.dds"/>
+	<Texture file="MEC_LM_MinasTirith_Eye_DIFF.dds"/>
+	<BoneUsage>
+		<Bone name="fxarml"/>
+		<Bone name="fxarmr"/>
+		<Bone name="fxchest"/>
+		<Bone name="fxhead"/>
+		<Bone name="fxhips"/>
+		<Bone name="fxlegl"/>
+		<Bone name="fxlegr"/>
+		<Bone name="fxthil"/>
+		<Bone name="fxthir"/>
+	</BoneUsage>
+	<TimedTrigger file="FX_Triggers_MEC_DenethorFall.ftsxml" source="Tool" model="MEC_DenethorFall"/>
+	<DecisionTree file="AnimatedModelEffect_DecisionTree.ddtxml" source="Tool"/>
+</Asset>

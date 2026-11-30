@@ -437,7 +437,7 @@ def write_idle(out_dir, name, bones, gaze, extra_models=()):
     return fn, c
 
 
-def write_idle_float(out_dir, fn, name, bones, U, ts, quats, positions, extra_models=()):
+def write_idle_float(out_dir, fn, name, bones, U, ts, quats, positions, extra_models=(), group=None):
     """An idle of FREE knots U (curvefit.full_knots) in the float format (curvefit.float_variant): Denethor's ONE fall
     (2026-11-30), dense knots over the motion, then one long span holding the last pose to the clip's end U[-1].
     quats = {bone: N x 4 local rotations at ts}, positions = {bone: N x 3 local positions, FILE units, at ts}.
@@ -461,10 +461,50 @@ def write_idle_float(out_dir, fn, name, bones, U, ts, quats, positions, extra_mo
             tr['PositionCurve'] = {'CurveData': curvefit.float_variant(U, C)}
             fitted[(bname, 'p')] = C
         e_tracks.append(tr)
-    groups = [('Tree cut', [track(curves, 'Tree cut')]), (name, [track(curves, name)])] + \
-        [(m, [track(curves, m)]) for m in extra_models] + [(name + '_Eye', e_tracks)]
+    if group:                       # a model effect: one model, its own track group
+        groups = [(group, e_tracks)]
+    else:
+        groups = [('Tree cut', [track(curves, 'Tree cut')]), (name, [track(curves, name)])] + \
+            [(m, [track(curves, m)]) for m in extra_models] + [(name + '_Eye', e_tracks)]
     write_animation(os.path.join(out_dir, fn), name + '_' + fn[len(name) + 1:-4], float(U[-1]), groups)
     return fn, fitted
+
+
+def write_fx_skinned(out_dir, name, bones, parts, diffuse):
+    """A SKINNED MODEL EFFECT (v5, 2026-11-30: Denethor himself, like the stock XCOM trooper effects): the stock
+    skinned effect mesh's file (FX_TEMPLATE) with our skeleton and meshes (_skinned_model) and its FX material
+    (FXShader_Skinned) showing our baked texture: BaseTextureMap0 = diffuse, no UV scroll (black 4x4), opaque (white
+    4x4 alpha lookup), ZMode 4 as the trooper (writes depth: a solid figure). Returns the bone list."""
+    f = gr2.read(FX_TEMPLATE)
+    root = f.root()
+    b_tmpl = gr2.read(BUILDING_TEMPLATE).root()['Materials'][1]
+    model, eparts, bones_out = _skinned_model(root['Models'][0], root['Skeletons'][0]['Bones'][0], b_tmpl, name,
+                                              dict(bones=bones, parts=parts))
+    mat = copy.deepcopy(root['Materials'][0])
+    mat['Name'] = name
+    texs = (diffuse, 'FX_Blk_Blk4x4.dds', 'FX_Wht_Wht4x4.dds')
+    for m, tex in zip(mat['Maps'], texs):
+        m['Map']['Name'] = tex
+        m['Map']['Texture']['FromFileName'] = tex
+        ext_m = m['Map'].get('ExtendedData')
+        if isinstance(ext_m, gr2.Variant) and isinstance(ext_m.value, dict) and 'File Name' in ext_m.value:
+            ext_m.value['File Name'] = tex
+    ext = mat['ExtendedData'].value
+    dt = ext['ParameterSet1']['ParamDataT']
+    for i, tex in zip((0, 4, 8), texs):
+        dt[i]['String'] = tex
+    ext['ZMode'] = 4
+    vds, topos, meshes = [], [], []
+    for e_mat, e_vd, e_topo, e_mesh in eparts:
+        e_mesh['MaterialBindings'] = [{'Material': mat}]
+        vds.append(e_vd); topos.append(e_topo); meshes.append(e_mesh)
+    root['ExporterInfo']['ExporterName'] = 'civ5me tools/landmarks'
+    root['FromFileName'] = name + '.blend'
+    root.update({'Materials': [mat], 'Skeletons': [model['Skeleton']], 'VertexDatas': vds, 'TriTopologies': topos,
+                 'Meshes': meshes, 'Models': [model], 'TrackGroups': [], 'Animations': []})
+    os.makedirs(out_dir, exist_ok=True)
+    gr2.write(os.path.join(out_dir, name + '.gr2'), f.root_type, root, f.tag)
+    return bones_out
 
 
 def write_idle_rest(out_dir, fn, name, bones, T, extra_models=()):

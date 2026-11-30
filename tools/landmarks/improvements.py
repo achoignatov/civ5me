@@ -147,8 +147,15 @@ IMPROVEMENTS = [
          textures=['Generic_Grey_8.dds', 'MEC_LM_MinasTirith_DIFF.dds', 'MEC_LM_MinasTirith_SREF.dds'] +
                   ['MEC_LM_MinasTirith_%d_%s.dds' % (k, t) for k in (2, 3, 4, 5, 6) for t in ('DIFF', 'SREF')] +
                   ['MEC_LM_MinasTirith_Eye_DIFF.dds', 'MEC_LM_MinasTirith_Eye_SREF.dds'],
-         animation=('MEC_LM_MinasTirith_Fall.gr2', 'Idle'),
-         bones=['fxchest', 'fxhips', 'fxhead', 'fxarml', 'fxarmr', 'fxthil', 'fxthir', 'fxlegl', 'fxlegr'],
+         # v5 final: the landmark itself stands still (its clip runs on a game-wide clock); its one LASTING trigger
+         # spawns Denethor as a model effect when the game creates this model (at the capture), and the effect plays
+         # his run and fall on its own clock from that moment (MEC_DenethorFall.fxsxml, with his flames)
+         animation=('MEC_LM_MinasTirith_Hold.gr2', 'Idle'),
+         # the in-game test of 2026-11-30: under SNAPSHOT (every other landmark) a NEW model did not start its clip
+         # at 0 (a shared clock: nothing showed). ANIMATED = the stock animated landmarks' handler (the oil rig, the
+         # polder, the camp animals): the experiment is whether it gives each model its own clock from its creation
+         layout='ANIMATED',
+         bones=['root', 'fxchest', 'fxhips', 'fxhead', 'fxarml', 'fxarmr', 'fxthil', 'fxthir', 'fxlegl', 'fxlegr'],
          trigger=('FX_Triggers_MEC_LM_MinasTirith.ftsxml', 'MEC_LM_MinasTirith_Eye'),
          scale=0.25, name_keys=[], aliases=[]),
     # Edoras v2 (tools/landmarks/models/edoras.py, 2026-11-25, after the user's film still edoras.jpg): a great crag
@@ -329,6 +336,7 @@ VIS_EFFECTS = [
     ('ART_DEF_VEFFECT_MEC_DEN_HEAD', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_DEN_HEAD'),
     ('ART_DEF_VEFFECT_MEC_DEN_LIMB', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_DEN_LIMB'),
     ('ART_DEF_VEFFECT_MEC_DEN_SHIN', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_DEN_SHIN'),
+    ('ART_DEF_VEFFECT_MEC_DEN_FALL', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_DEN_FALL'),      # Denethor himself (v5)
     # the Balrog: the glow of the eyes and maw and the animated flame tongues are model effects in file units (Scale
     # 1.0); the stock Great Lighthouse fire on the head (blaze), arms and the rift, sized after the Eye's (blaze 2.5
     # at improvement Scale 0.5 round a ~21-unit Eye; the Balrog's head is ~30 units, at Scale 0.25). Tune in game.
@@ -401,7 +409,9 @@ VIS_MODELS = [('ART_DEF_MEFFECT_MEC_EYE_BEAM', 'MEC_EyeBeam.fxsxml'),      # fil
               ('ART_DEF_MEFFECT_MEC_DEN_FIRE', 'MEC_DenethorFire.fxsxml', BALROG_FIRE_LOOP),
               ('ART_DEF_MEFFECT_MEC_DEN_HEAD', 'MEC_DenethorHead.fxsxml', BALROG_FIRE_LOOP),
               ('ART_DEF_MEFFECT_MEC_DEN_LIMB', 'MEC_DenethorLimb.fxsxml', BALROG_FIRE_LOOP),
-              ('ART_DEF_MEFFECT_MEC_DEN_SHIN', 'MEC_DenethorShin.fxsxml', BALROG_FIRE_LOOP)]
+              ('ART_DEF_MEFFECT_MEC_DEN_SHIN', 'MEC_DenethorShin.fxsxml', BALROG_FIRE_LOOP),
+              # v5: his run + fall, once: the effect's loop is an hour (he lies hidden after 7.7 s)
+              ('ART_DEF_MEFFECT_MEC_DEN_FALL', 'MEC_DenethorFall.fxsxml', 3600.0)]
 
 # ----- test switches (all off in a release) -------------------------------------------------------------------
 # A key of IMPROVEMENTS: EVERY city and city-state gets that landmark, ignoring the names (render tests).
@@ -414,7 +424,14 @@ TEST_LADDER = []
 CONTROLS = []
 ANCHOR_CIV = 'CIVILIZATION_MEC_MORDOR'      # fallback: the first human player's capital
 # v5 test switch: founding a city with a fall variant (Minas Tirith) also plays the fall (a capture-free test).
-FALL_ON_FOUND = True
+FALL_ON_FOUND = False
+# v5 capture test: when an AI founds a city with a fall variant (Gondor: Minas Tirith), the first human player meets
+# and declares war on it and gets an army round the city: Musketmen on every free tile next to it, Artillery on every
+# free tile two away (MEC_LandmarkImprovements.lua). Off in a release.
+CAPTURE_TEST = True
+WARD = 'BUILDING_MEC_FALL_WARD'
+WARD_CLASS = 'BUILDINGCLASS_MEC_FALL_WARD'
+WARD_HP = 10000
 # Fog of war off for human teams.
 REVEAL_MAP = True                           # True for render tests; False for a release
 
@@ -468,9 +485,9 @@ def gamedata():
     for r in IMPROVEMENTS:
         for state in ('Constructed', 'Pillaged'):
             L.append('\t\t<Row><Era>Any</Era><State>%s</State><Scale>%s</Scale><ImprovementType>%s</ImprovementType>'
-                     '<LayoutHandler>SNAPSHOT</LayoutHandler><ResourceType>ART_DEF_RESOURCE_ALL</ResourceType>'
+                     '<LayoutHandler>%s</LayoutHandler><ResourceType>ART_DEF_RESOURCE_ALL</ResourceType>'
                      '<Model>%s</Model><TerrainContour>1</TerrainContour></Row>'
-                     % (state, r['scale'], art_tag(r), own_fxsxml(r)))
+                     % (state, r['scale'], art_tag(r), r.get('layout', 'SNAPSHOT'), own_fxsxml(r)))
     L += ['\t</ArtDefine_Landmarks>', '\t<ArtDefine_StrategicView>']
     for r in IMPROVEMENTS:
         L.append('\t\t<Row><StrategicViewType>%s</StrategicViewType><TileType>Improvement</TileType>'
@@ -485,7 +502,23 @@ def gamedata():
                      ('PortraitIndex', 35), ('IconAtlas', 'TERRAIN_ATLAS')):     # the citadel icon
             L.append('\t\t\t<%s>%s</%s>' % (k, _x(str(v)), k))
         L.append('\t\t</Row>')
-    L += ['\t</Improvements>', '</GameData>']
+    L += ['\t</Improvements>']
+    if any(r.get('fall_of') for r in IMPROVEMENTS):
+        # v5 (2026-11-30): the WARD that keeps a captured city with a fall from being taken again while the fall plays
+        # (multiplayer): +WARD_HP hit points, from the capture (synced script) until the capturer's client SELLS it
+        # when the Annex/Puppet popup appears (Network.SendSellBuilding: a synchronised command), else until the
+        # capturer's next turn. Never built (the script's CityCanConstruct says no); GoldMaintenance 1 = sellable.
+        L += ['\t<BuildingClasses>', '\t\t<Row>', '\t\t\t<Type>%s</Type>' % WARD_CLASS,
+              '\t\t\t<DefaultBuilding>%s</DefaultBuilding>' % WARD, '\t\t\t<Description>TXT_KEY_%s</Description>' % WARD,
+              '\t\t\t<NoLimit>true</NoLimit>', '\t\t</Row>', '\t</BuildingClasses>', '\t<Buildings>', '\t\t<Row>']
+        for k, v in (('Type', WARD), ('BuildingClass', WARD_CLASS), ('Cost', 1), ('GoldMaintenance', 1),
+                     ('HurryCostModifier', -1), ('ExtraCityHitPoints', WARD_HP), ('NeverCapture', 'true'),
+                     ('NukeImmune', 'true'), ('ConquestProb', 0), ('Description', 'TXT_KEY_' + WARD),
+                     ('Help', 'TXT_KEY_' + WARD + '_HELP'), ('Civilopedia', 'TXT_KEY_' + WARD + '_HELP'),
+                     ('PortraitIndex', 19), ('IconAtlas', 'BW_ATLAS_1')):     # no art: a dummy (palace icon)
+            L.append('\t\t\t<%s>%s</%s>' % (k, _x(str(v)), k))
+        L += ['\t\t</Row>', '\t</Buildings>']
+    L.append('</GameData>')
     return '\n'.join(L) + '\n'
 
 
@@ -496,6 +529,10 @@ def text():
         L.append('\t\t<Row Tag="TXT_KEY_%s"><Text>%s (landmark)</Text></Row>' % (t, _x(r['title'])))
         L.append('\t\t<Row Tag="TXT_KEY_%s_HELP"><Text>The landmark of %s. Purely visual: no effect on the game.'
                  '</Text></Row>' % (t, _x(r['title'])))
+    if any(r.get('fall_of') for r in IMPROVEMENTS):
+        L.append('\t\t<Row Tag="TXT_KEY_%s"><Text>The Fall of the Steward</Text></Row>' % WARD)
+        L.append('\t\t<Row Tag="TXT_KEY_%s_HELP"><Text>While the city\'s fall is told, it cannot be taken again.'
+                 '</Text></Row>' % WARD)
     L += ['\t</Language_en_US>', '</GameData>']
     return '\n'.join(L) + '\n'
 
@@ -552,5 +589,7 @@ def lua_table():
             + 'g_FallOf = { %s }\n' % ', '.join('["%s"] = "%s"' % ('IMPROVEMENT_MEC_LM_' + r['fall_of'], improvement(r))
                                                 for r in IMPROVEMENTS if r.get('fall_of'))
             + 'g_FallOnFound = %s\n' % ('true' if FALL_ON_FOUND else 'false')
+            + 'g_FallWard = "%s"\n' % WARD
+            + 'g_CaptureTest = %s\n' % ('true' if CAPTURE_TEST else 'false')
             + 'g_AnchorCiv = %s\n' % s(ANCHOR_CIV)
             + 'g_RevealMap = %s' % ('true' if REVEAL_MAP else 'false'))

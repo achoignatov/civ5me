@@ -33,9 +33,12 @@ for _, def in ipairs(g_LandmarkDefs) do
 	end
 end
 -- v5 (2026-11-30): a landmark with a FALL variant (Minas Tirith: Denethor's one run and fall) shows it from the
--- moment its city is captured (a fresh model: its clip starts with him at the White Tree) until the capturer's next
--- turn; then the plain landmark again. g_Falling[plot index] = the player whose next turn ends it. Set and cleared
--- only from synchronised GameEvents, so every client shows the same improvement.
+-- moment its city is captured until the capturer's next turn; then the plain landmark again. The FALL variant uses
+-- the ANIMATED layout handler: a fresh model starts its hour-long clip at 0 (the in-game tests). g_Falling[plot
+-- index] = the player whose next turn ends it; set and cleared only from synchronised GameEvents, so every client
+-- has the same improvement. (Swapping only the ART from Lua failed in game: the renderer obeys a Lua
+-- SerialEventImprovementDestroyed but not a Lua SerialEventImprovementCreated.)
+local g_Falling = {}
 local g_FallID = {}      -- plain improvement ID -> its fall variant's ID
 for plain, fall in pairs(g_FallOf or {}) do
 	if g_ID[plain] and g_ID[fall] then
@@ -45,7 +48,15 @@ for plain, fall in pairs(g_FallOf or {}) do
 		print("MEC_LMI: fall variant " .. tostring(fall) .. " of " .. tostring(plain) .. " missing from the database")
 	end
 end
-local g_Falling = {}
+
+-- The WARD (multiplayer): a captured city whose fall plays can't be taken again meanwhile. The capture gives it
+-- the hidden building g_FallWard (+10000 hit points); the capturer's client sells it (a synchronised network command)
+-- when its Annex/Puppet popup appears after the fall (MEC_FallPopup.lua); else the capturer's next turn removes it.
+local g_WardID = -1
+for row in GameInfo.Buildings() do
+	if row.Type == g_FallWard then g_WardID = row.ID end
+end
+local g_Warded = {}      -- plot index -> the capturer (his next turn ends the ward at the latest)
 
 local g_CivID
 local g_ByCiv = {}       -- civilization ID -> improvement ID (for that civilization's original capital)
@@ -169,29 +180,113 @@ local function SyncAt(x, y)
 	SyncControls()
 end
 
--- Start a fall at a city plot (if its landmark has one): a NEW model even if the fall variant is already there.
-local function StartFall(x, y, playerID, why)
+-- Start a fall at a city plot (if its landmark has one): its FALL variant until the player's next turn (a NEW model:
+-- cleared first if it is already there). ward: also give the city the ward (captures).
+local function StartFall(x, y, playerID, why, ward)
 	local plot = Map.GetPlot(x, y)
 	local city = plot and plot:GetPlotCity()
 	local want = city and LandmarkFor(city)
 	if not (want and g_FallID[want]) then return end
 	g_Falling[plot:GetPlotIndex()] = playerID
 	if plot:GetImprovementType() == g_FallID[want] then SetPlot(plot, -1, "restart fall") end
+	SyncAt(x, y)
 	print("MEC_LMI: " .. why .. " at (" .. x .. "," .. y .. "): the fall plays until player " .. playerID .. "'s next turn")
+	if ward and g_WardID >= 0 then
+		city:SetNumRealBuilding(g_WardID, 1)
+		g_Warded[plot:GetPlotIndex()] = playerID
+		print("MEC_LMI: ward on (" .. x .. "," .. y .. "): " .. city:GetMaxHitPoints() .. " hit points")
+	end
+	-- this client's UI (MEC_FallLeader.lua): for the capturer, hold leader messages and the capture popup while the
+	-- fall plays (and log the art events)
+	LuaEvents.MEC_FallCaptured(x, y, playerID, want, g_FallID[want], ward == true)
+end
+
+-- The capture test (g_CaptureTest, off in a release): an AI founds a city with a fall (Gondor: Minas Tirith) -> the
+-- first human player meets it, declares war, and gets Musketmen on every free tile next to the city and Artillery on
+-- every free tile two away. Runs inside the synchronised founding event, deciding from synchronised data only.
+local function UnitID(t)
+	for row in GameInfo.Units() do if row.Type == t then return row.ID end end
+	return -1
+end
+local function FreeTile(plot)
+	return plot ~= nil and not plot:IsWater() and not plot:IsMountain() and not plot:IsImpassable()
+		and not plot:IsCity() and plot:GetNumUnits() == 0
+end
+local function CaptureTestArmy(founderID, x, y)
+	local founder = Players[founderID]
+	if founder:IsHuman() then return end
+	local plot = Map.GetPlot(x, y)
+	local want = LandmarkFor(plot:GetPlotCity())
+	if not (want and g_FallID[want]) then return end
+	local human
+	for i = 0, GameDefines.MAX_MAJOR_CIVS - 1 do
+		local p = Players[i]
+		if p and p:IsAlive() and p:IsHuman() then human = p break end
+	end
+	if not human then return end
+	local team = Teams[human:GetTeam()]
+	if not team:IsHasMet(founder:GetTeam()) then team:Meet(founder:GetTeam(), false) end
+	if not team:IsAtWar(founder:GetTeam()) then team:DeclareWar(founder:GetTeam()) end
+	local musket, artillery = UnitID("UNIT_MUSKETMAN"), UnitID("UNIT_ARTILLERY")
+	local ring1, ring2, seen = {}, {}, { [plot:GetPlotIndex()] = true }
+	for d = 0, 5 do
+		local p1 = Map.PlotDirection(x, y, d)
+		if p1 and not seen[p1:GetPlotIndex()] then seen[p1:GetPlotIndex()] = true; table.insert(ring1, p1) end
+	end
+	for _, p1 in ipairs(ring1) do
+		for d = 0, 5 do
+			local p2 = Map.PlotDirection(p1:GetX(), p1:GetY(), d)
+			if p2 and not seen[p2:GetPlotIndex()] and Map.PlotDistance(x, y, p2:GetX(), p2:GetY()) == 2 then
+				seen[p2:GetPlotIndex()] = true; table.insert(ring2, p2)
+			end
+		end
+	end
+	local n1, n2 = 0, 0
+	for _, p in ipairs(ring1) do
+		if musket >= 0 and FreeTile(p) then human:InitUnit(musket, p:GetX(), p:GetY()); n1 = n1 + 1 end
+	end
+	for _, p in ipairs(ring2) do
+		if artillery >= 0 and FreeTile(p) then human:InitUnit(artillery, p:GetX(), p:GetY()); n2 = n2 + 1 end
+	end
+	print("MEC_LMI: TEST capture army for player " .. human:GetID() .. " round (" .. x .. "," .. y .. "): "
+		.. n1 .. " Musketmen, " .. n2 .. " Artillery; at war with player " .. founderID .. ": "
+		.. tostring(team:IsAtWar(founder:GetTeam())))
 end
 
 GameEvents.PlayerCityFounded.Add(function(playerID, x, y)
 	if g_FallOnFound then StartFall(x, y, playerID, "TEST founding") end
 	SyncAt(x, y)
+	if g_CaptureTest then CaptureTestArmy(playerID, x, y) end
 end)
 GameEvents.CityCaptureComplete.Add(function(oldOwner, isCapital, x, y, newOwner)
-	StartFall(x, y, newOwner, "capture by player " .. newOwner)
+	StartFall(x, y, newOwner, "capture by player " .. newOwner, true)
 	SyncAt(x, y)
 end)
-GameEvents.SetPopulation.Add(function(x, y, oldPop, newPop) SyncAt(x, y) end)
+-- the ward is never built nor bought
+GameEvents.CityCanConstruct.Add(function(playerID, cityID, buildingType)
+	return buildingType ~= g_WardID
+end)
+-- (not while the plot is still cleared: during a capture the city briefly carries the new owner's default name, and
+-- syncing then put Bag End on Minas Tirith for an instant, in the same frame as the FALL variant; the capture's and
+-- the founding's own events sync it right after)
+GameEvents.SetPopulation.Add(function(x, y, oldPop, newPop)
+	local plot = Map.GetPlot(x, y)
+	if plot and plot:GetImprovementType() < 0 then return end
+	SyncAt(x, y)
+end)
 GameEvents.PlayerDoTurn.Add(function(playerID)
 	for idx, who in pairs(g_Falling) do
 		if who == playerID then g_Falling[idx] = nil end
+	end
+	for idx, who in pairs(g_Warded) do
+		if who == playerID then
+			g_Warded[idx] = nil
+			local city = Map.GetPlotByIndex(idx):GetPlotCity()
+			if city and g_WardID >= 0 and city:IsHasBuilding(g_WardID) then
+				city:SetNumRealBuilding(g_WardID, 0)
+				print("MEC_LMI: ward off (" .. city:GetX() .. "," .. city:GetY() .. ") at player " .. playerID .. "'s turn")
+			end
+		end
 	end
 	SyncAll()
 end)

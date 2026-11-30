@@ -229,14 +229,36 @@ def build_skins(lm, mod, do_preview=True):
         skins=dict(bones=bones, parts=parts),
         extra_statics=[dict(verts=_model_units(xr.verts, k), tris=xr.tris, diffuse=xdn, sref=xsn)
                        for xr, xdn, xsn in extras])
-    if hasattr(mod, 'once_samples'):            # v5: Denethor's ONE fall (free-knot float curves) + a rest idle
-        ts_, Q_, P_, U_ = mod.once_samples(k)
-        idle, fitted_ = lmodel.write_idle_float(OUT, '%s_%s.gr2' % (name, mod.IDLE_ONCE), name, bone_list, U_, ts_,
-                                                Q_, P_, extra_models=xnames)
-        verify_float(os.path.join(OUT, idle), name, ts_, Q_, P_)
-        rest = lmodel.write_idle_rest(OUT, '%s_%s.gr2' % (name, mod.IDLE_REST), name, bone_list, 10.0,
+    if hasattr(mod, 'once_samples'):            # v5: Denethor's ONE fall
+        # the landmark stands still in both variants (its clip runs on a game-wide clock): Rest 10 s (the plain
+        # landmark), Hold 3600 s (the FALL variant: its lasting trigger spawns him as a model effect, and the loop is
+        # an hour so the trigger comes round again only after an hour)
+        idle = lmodel.write_idle_rest(OUT, '%s_%s.gr2' % (name, mod.IDLE_REST), name, bone_list, 10.0,
                                       extra_models=xnames)
-        files += [rest]
+        hold = lmodel.write_idle_rest(OUT, '%s_Hold.gr2' % name, name, bone_list, mod.HOLD_T, extra_models=xnames)
+        files += [hold]
+        # Denethor himself: a skinned model effect (his body = the skin part's meshes and texture), his run + fall
+        # (free-knot float curves) on the effect's own clock, his flames as the effect's own lasting triggers
+        fxn = mod.FX_FIGURE
+        fbones = lmodel.write_fx_skinned(OUT, fxn, bones, parts, parts[0]['diffuse'])
+        ts_, Q_, P_, U_ = mod.once_samples(k)
+        fx_idle, _ = lmodel.write_idle_float(OUT, '%s_Fall.gr2' % fxn, fxn, fbones, U_, ts_, Q_, P_, group=fxn)
+        verify_float(os.path.join(OUT, fx_idle), fxn, ts_, Q_, P_, group=fxn)
+        from landmarks import EFFECTS
+        fx_trig = 'FX_Triggers_%s.ftsxml' % fxn
+        lmodel.write_triggers(os.path.join(OUT, fx_trig), [(e[0], EFFECTS[e[1]]['name']) for e in mod.FIGURE_FLAMES],
+                              mod.HOLD_T)
+        L_ = ['<Asset>', '\t<Mesh file="%s.gr2"/>' % fxn,
+              '\t<Animation file="%s" name="IdleA" ec="1000" source="Max"/>' % fx_idle,
+              '\t<Texture file="FX_Blk_Blk4x4.dds"/>', '\t<Texture file="FX_Wht_Wht4x4.dds"/>',
+              '\t<Texture file="%s"/>' % parts[0]['diffuse'], '\t<BoneUsage>'] + \
+             ['\t\t<Bone name="%s"/>' % b for b in sorted({e[0] for e in mod.FIGURE_FLAMES})] + \
+             ['\t</BoneUsage>', '\t<TimedTrigger file="%s" source="Tool" model="%s"/>' % (fx_trig, fxn),
+              '\t<DecisionTree file="AnimatedModelEffect_DecisionTree.ddtxml" source="Tool"/>', '</Asset>']
+        with open(os.path.join(OUT, fxn + '.fxsxml'), 'w', newline='\r\n') as fh:
+            fh.write('\n'.join(L_) + '\n')
+        files += [fxn + '.gr2', fx_idle, fx_trig, fxn + '.fxsxml']
+        print('%-20s model effect %s: %d bones, clip %.0f s' % (name, fxn, len(fbones), U_[-1]))
     elif hasattr(mod, 'idle_samples'):          # sampled motion, fitted (Denethor's run)
         ts_, Q_, P_, res_ = mod.idle_samples(k)
         idle = lmodel.write_idle_fitted(OUT, name, bone_list, mod.LOOP, ts_, Q_, P_, residual=res_,
@@ -293,12 +315,12 @@ def build_skins(lm, mod, do_preview=True):
             blib.HEX_IN, blib.HEX_OUT = hin, hout
 
 
-def verify_float(path, name, ts, quats, positions):
+def verify_float(path, name, ts, quats, positions, group=None):
     """Read a written free-knot float idle back (v5, Denethor's one fall): every sampled rotation within 5 degrees and
     every position within 1 file unit of the motion (decoded from the stored knots and controls)."""
     import curvefit
     r = gr2.read(path).root()
-    tg = [g for g in r['TrackGroups'] if g['Name'] == name + '_Eye'][0]
+    tg = [g for g in r['TrackGroups'] if g['Name'] == (group or name + '_Eye')][0]
     worst_r = worst_p = 0.0
     for t in tg['TransformTracks']:
         bn = t['Name']

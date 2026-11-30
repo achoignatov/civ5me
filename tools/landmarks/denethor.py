@@ -1440,7 +1440,7 @@ def samples(motion, k=4.0, fps=FPS):
 # top of the city and then falling". The capture swaps in the Fall variant of the landmark (a fresh model: its clip
 # starts at 0 with him at the Tree); its clip is ONCE_T long: the run and the fall, then he lies hidden deep under the
 # ground for the rest of the hour (the clip would only come round again after ONCE_T seconds on the same turn).
-ONCE_T = 3600.0
+ONCE_T = 3600.0         # the in-game test (2026-11-30, 30 s cycle) showed a fresh FALL model starts at 0
 ONCE_H = 1.0 / 50.0                      # knot spacing over the motion (his strides take 0.34 s)
 
 
@@ -1454,7 +1454,7 @@ def samples_once(motion, k=4.0, fps=FPS):
     once_end, then the last pose held (a few samples out to ONCE_T pin the long span's controls)."""
     t_end = once_end(motion)
     ts_m = np.arange(0, int(t_end * fps) + 1) / fps
-    hold = np.array([t_end + 0.25, t_end + 0.5, t_end + 1.0, 60.0, 600.0, ONCE_T])
+    hold = np.array([h for h in (t_end + 0.25, t_end + 0.5, t_end + 1.0, 20.0, 60.0, 600.0) if h < ONCE_T] + [ONCE_T])
     ts = np.concatenate([ts_m, hold])
     Q = {b: [] for b in BODY}
     pos = {'mover': [], 'hips': []}

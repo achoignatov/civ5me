@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MEC_FallLeader: a leader's message held during Denethor's fall, shown after it (MEC_FallLeader.lua): the leader's
+     own scene picture over the whole screen, his title and words in the stock speech frame, a Continue button. -->
+<Context ColorSet="Beige_Black" Font="TwCenMT20" FontStyle="Shadow">
+	<Image ID="Backdrop" Anchor="C,C" Size="1600,900" Texture="FBI_Gondor.dds"/>
+	<Stack Anchor="C,B" Offset="0,40" Padding="10" StackGrowth="Top">
+		<GridButton ID="ContinueButton" Size="200,24" Anchor="C,T" Offset="0,0">
+			<GridData Style="Grid9DarkBlue8Button"/>
+			<Label Anchor="C,C" String="TXT_KEY_CLOSE" Offset="0,0" Color0="255.255.200.255" Color1="0.0.0.128" Color2="255.255.200.255" Font="TwCenMT18" FontStyle="Shadow"/>
+			<Grid Anchor="C,C" Offset="0,0" Size="204,28" Padding="0,0" Style="Grid9Frame"/>
+		</GridButton>
+		<Grid ID="SpeechFrame" Size="650,120" Anchor="C,T" Style="GridBlackIndent8">
+			<Grid ID="SpeechBorder" Anchor="C,C" Offset="0,0" Size="654,124" Padding="0,0" Style="Grid9Frame"/>
+			<Label ID="TitleText" Anchor="L,T" Offset="32,8" String="" Font="TwCenMT22" FontStyle="SoftShadow"/>
+			<Label ID="LeaderSpeech" Anchor="L,T" Offset="32,32" WrapWidth="580" LeadingOffset="-8" Font="TwCenMT20" String=""/>
+		</Grid>
+	</Stack>
+</Context>

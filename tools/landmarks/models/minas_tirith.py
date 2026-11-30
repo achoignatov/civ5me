@@ -924,8 +924,13 @@ FIRE_SETS = {                       # effect key: (effect file, bones, cards [(d
                  _cards(5, 34, 0.25, (-0.7, -0.2), (0.9, 1.5), (1.5, 2.4))),
     'DEN_SHIN': ('MEC_DenethorShin', ['fxlegl', 'fxlegr'], _cards(4, 35, 0.2, (-1.1, -0.7), (0.8, 1.2), (1.8, 2.5))),
 }
-EFFECT_BONES = [(bn, key) for key, (_, bones, _) in FIRE_SETS.items() for bn in bones]
-TRIGGER_HOLD = _dn.ONCE_T                 # v5: the flames ride him for the whole once-clip (hidden after the fall)
+# v5 final (2026-11-30): the landmark's own trigger spawns DENETHOR HIMSELF (a skinned model effect) on its still
+# root bone; his flames are the effect's own triggers on its effect bones (FIGURE_FLAMES)
+EFFECT_BONES = [('root', 'DEN_FALL')]
+FIGURE_FLAMES = [(bn, key) for key, (_, bones, _) in FIRE_SETS.items() for bn in bones]
+FX_FIGURE = 'MEC_DenethorFall'
+HOLD_T = _dn.ONCE_T                       # the FALL variant's still clip, and every lasting trigger's span
+TRIGGER_HOLD = HOLD_T
 _MOTION = {}
 
 

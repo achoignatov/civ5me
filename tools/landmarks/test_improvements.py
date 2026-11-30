@@ -24,12 +24,21 @@ local minors = { { ID = 0, Type = "MINOR_CIV_MECS_DALE" }, @@MINORS@@ }
 local function rows(t) return setmetatable({}, {
   __call = function() local i = 0; return function() i = i + 1; return t[i] end end,
   __index = function(_, k) error("direct GameInfo lookup [" .. tostring(k) .. "] (unreliable in game)", 2) end }) end
-GameInfo = { Improvements = rows(imps), Civilizations = rows(civs), MinorCivilizations = rows(minors) }
+GameInfo = { Improvements = rows(imps), Civilizations = rows(civs), MinorCivilizations = rows(minors),
+             Buildings = rows({ { ID = 0, Type = "BUILDING_WALLS" }, { ID = 7, Type = "BUILDING_MEC_FALL_WARD" } }),
+             Units = rows({ { ID = 3, Type = "UNIT_WARRIOR" }, { ID = 4, Type = "UNIT_MUSKETMAN" },
+                            { ID = 5, Type = "UNIT_ARTILLERY" } }) }
 local handlers = {}
 local function event(name) handlers[name] = {}; return { Add = function(f) table.insert(handlers[name], f) end } end
 GameEvents = { PlayerCityFounded = event("PlayerCityFounded"), CityCaptureComplete = event("CityCaptureComplete"),
-               PlayerDoTurn = event("PlayerDoTurn"), SetPopulation = event("SetPopulation") }
+               PlayerDoTurn = event("PlayerDoTurn"), SetPopulation = event("SetPopulation"),
+               CityCanConstruct = event("CityCanConstruct") }
+function Ask(name, ...) local ok = true; for _, f in ipairs(handlers[name]) do ok = ok and f(...) end; return ok end
 function Fire(name, ...) for _, f in ipairs(handlers[name]) do f(...) end end
+-- LuaEvents: calls recorded (MEC_FallCaptured goes to this client's UI)
+LuaCalls = {}
+LuaEvents = setmetatable({}, { __index = function(_, k)
+  return setmetatable({}, { __call = function(_, ...) table.insert(LuaCalls, { k, ... }) end }) end })
 
 -- 12 x 12 map; water at x = 0, a mountain at (6,5)
 W = 12
@@ -37,7 +46,8 @@ Plots = {}
 SetCalls = 0
 Revealed = 0
 for y = 0, W - 1 do for x = 0, W - 1 do
-  local pl = { x = x, y = y, imp = -1, city = nil }
+  local pl = { x = x, y = y, imp = -1, city = nil, units = {} }
+  function pl:GetNumUnits() return #self.units end
   function pl:GetX() return self.x end
   function pl:GetY() return self.y end
   function pl:GetPlotIndex() return self.y * W + self.x end
@@ -59,6 +69,7 @@ Map = {
   GetPlot = function(x, y) return Plots[y * W + x] end,
   GetNumPlots = function() return W * W end,
   GetPlotByIndex = function(i) return Plots[i] end,
+  PlotDistance = function(x1, y1, x2, y2) return math.max(math.abs(x1 - x2), math.abs(y1 - y2)) end,
   -- simplified hex directions (enough for the test: 6 distinct neighbours)
   PlotDirection = function(x, y, d)
     local dx = ({ 1, 1, 0, -1, -1, 0 })[d + 1]; local dy = ({ 0, -1, -1, 0, 1, 1 })[d + 1]
@@ -73,12 +84,27 @@ for i = 0, 5 do
   function p:IsMinorCiv() return self.minor >= 0 end
   function p:GetMinorCivType() return self.minor end
   function p:IsAlive() return true end
+  function p:GetID() return self.id end
+  function p:InitUnit(t, x, y)
+    local pl = Plots[y * W + x]
+    assert(#pl.units == 0 and not pl:IsWater() and not pl:IsMountain() and pl.city == nil, "bad spawn tile")
+    table.insert(pl.units, { owner = self.id, type = t })
+  end
   function p:IsHuman() return self.id == 0 end
   function p:GetTeam() return self.id end
   function p:GetCivilizationType() return self.civ end
   function p:GetCapitalCity() return self.cities[1] end
   function p:Cities() local k = 0; return function() k = k + 1; return self.cities[k] end end
   Players[i] = p
+end
+Teams = {}
+for i = 0, 5 do
+  local t = { id = i, met = {}, war = {} }
+  function t:IsHasMet(o) return self.met[o] == true end
+  function t:Meet(o, quiet) self.met[o] = true end
+  function t:IsAtWar(o) return self.war[o] == true end
+  function t:DeclareWar(o) assert(self.met[o], "war before meeting"); self.war[o] = true end
+  Teams[i] = t
 end
 -- like CvCity::init: the plot's improvement is cleared, then PlayerCityFounded fires
 function Found(owner, x, y, key)
@@ -90,6 +116,10 @@ function Found(owner, x, y, key)
   function c:GetX() return self.plot.x end
   function c:GetY() return self.plot.y end
   function c:Plot() return self.plot end
+  c.buildings = {}
+  function c:SetNumRealBuilding(b, n) self.buildings[b] = n end
+  function c:IsHasBuilding(b) return (self.buildings[b] or 0) > 0 end
+  function c:GetMaxHitPoints() return self:IsHasBuilding(7) and 10200 or 200 end
   pl.imp = -1; pl.city = c
   table.insert(Players[owner].cities, c)
   Fire("PlayerCityFounded", owner, x, y)
@@ -200,31 +230,55 @@ def main():
         if row['aliases']:
             lua.execute('Found(0, %d, %d, "%s")' % (x - 1, y, row['aliases'][0].upper()))
             assert imp(x - 1, y) == want, (k, 'alias', imp(x - 1, y))
-    # v5: Denethor's fall. Minas Tirith shows its FALL variant from a capture until the capturer's next turn, then
-    # the plain landmark; every capture (and re-capture) plays it again; other players' turns don't end it
+    # v5: Denethor's fall: the FALL variant from a capture until the capturer's next turn (a new model every capture),
+    # LuaEvents.MEC_FallCaptured(x, y, capturer, plain, fall, true) for this client's UI; other players' turns don't
+    # end it; a population event while a capture has the plot cleared (the city briefly carries the new owner's
+    # default name) changes nothing
     plain, fall = ids['MINAS_TIRITH'], ids['MINAS_TIRITH_FALL']
     mt = next(r for r in improvements.IMPROVEMENTS if r['key'] == 'MINAS_TIRITH')
     lua.execute('Found(0, 11, 11, "%s")' % mt['name_keys'][0])
-    assert imp(11, 11) == (fall if improvements.FALL_ON_FOUND else plain), imp(11, 11)
-    lua.execute('Fire("PlayerDoTurn", 0)')
     assert imp(11, 11) == plain, imp(11, 11)
-    lua.execute('Capture(Map.GetPlot(11, 11).city, 2)')
-    assert imp(11, 11) == fall, imp(11, 11)
+    lua.execute('Map.GetPlot(11, 11).imp = -1; Map.GetPlot(11, 11).city.key = "TXT_KEY_CITY_NAME_MEC_THE_SHIRE"')
+    n = g.SetCalls
+    lua.execute('Fire("SetPopulation", 11, 11, 3, 2)')
+    assert imp(11, 11) == -1 and g.SetCalls == n, imp(11, 11)
+    lua.execute('Map.GetPlot(11, 11).city.key = "%s"' % mt['name_keys'][0])
+    for who in (2, 0, 2):
+        n = g.SetCalls
+        lua.execute('Capture(Map.GetPlot(11, 11).city, %d)' % who)
+        assert imp(11, 11) == fall and g.SetCalls > n, imp(11, 11)
+        last = lua.eval('LuaCalls[#LuaCalls]')
+        assert [last[i] for i in range(1, 8)] == ['MEC_FallCaptured', 11, 11, who, plain, fall, True], \
+            [last[i] for i in range(1, 8)]
     lua.execute('Fire("SetPopulation", 11, 11, 3, 2)')
     lua.execute('Fire("PlayerDoTurn", 0)')
     lua.execute('Fire("PlayerDoTurn", 1)')
     assert imp(11, 11) == fall, imp(11, 11)
     lua.execute('Fire("PlayerDoTurn", 2)')
     assert imp(11, 11) == plain, imp(11, 11)
+    # the ward: on at a capture (the capturer's next turn lifts it at the latest), never constructible
+    ward = lambda: lua.eval('Map.GetPlot(11, 11).city:IsHasBuilding(7)')
+    assert not ward()
     lua.execute('Capture(Map.GetPlot(11, 11).city, 0)')
-    assert imp(11, 11) == fall, imp(11, 11)
-    n = g.SetCalls
-    lua.execute('Capture(Map.GetPlot(11, 11).city, 2)')      # re-captured on the same turn: a NEW fall model
-    assert imp(11, 11) == fall and g.SetCalls > n, (imp(11, 11), n, g.SetCalls)
-    lua.execute('Fire("PlayerDoTurn", 0)')
-    assert imp(11, 11) == fall                                  # player 2's capture: player 2's turn ends it
+    assert ward()
     lua.execute('Fire("PlayerDoTurn", 2)')
-    assert imp(11, 11) == plain, imp(11, 11)
+    assert ward()
+    lua.execute('Fire("PlayerDoTurn", 0)')
+    assert not ward() and imp(11, 11) == plain       # the ward and the fall both end at the capturer's turn
+    assert lua.eval('Ask("CityCanConstruct", 0, 1, 7)') is False and lua.eval('Ask("CityCanConstruct", 0, 1, 0)') is True
+    # the capture test: an AI founds Minas Tirith -> the human (player 0) meets it, is at war, and has Musketmen on
+    # the free tiles next to it and Artillery on the free tiles two away
+    if improvements.CAPTURE_TEST:
+        lua.execute('Map.GetPlot(6, 3).units = { { owner = 2 } }')          # an AI unit stands next to it
+        lua.execute('Found(2, 6, 4, "%s")' % mt['name_keys'][0])
+        units = lambda d: [(x, y, lua.eval('Map.GetPlot(%d, %d).units[1].type' % (x, y)))
+                           for x in range(12) for y in range(12)
+                           if max(abs(x - 6), abs(y - 4)) == d and lua.eval('#Map.GetPlot(%d, %d).units' % (x, y)) > 0
+                           and lua.eval('Map.GetPlot(%d, %d).units[1].owner' % (x, y)) == 0]
+        r1, r2 = units(1), units(2)
+        assert r1 and all(t == 4 for _, _, t in r1) and r2 and all(t == 5 for _, _, t in r2), (r1, r2)
+        assert (6, 3, 4) not in r1 and lua.eval('Teams[0]:IsAtWar(2)')
+        print('capture test army: %d Musketmen, %d Artillery' % (len(r1), len(r2)))
     print('\n'.join(out))
     print('OK: test_improvements (%d log lines, %d SetImprovementType calls)' % (len(out), g.SetCalls))
 

@@ -405,7 +405,7 @@ are `TimedTrigger` files on bones listed in `BoneUsage` (as the stock gold mine 
   v1-v4). `improvements.VIS_MODELS` rows now take an optional third item, the loop length (the Balrog's fire: 600 s).
   Bag End's 24 s puffs and candle flicker probably need theirs set to 24 too.
 
-- ***Minas Tirith v4: DENETHOR'S LAST RUN (2026-11-30)*** (installed, awaiting the in-game test). The skinned part
+- ***Minas Tirith v4: DENETHOR'S LAST RUN (2026-11-30)*** (v5: plays ONCE per capture, confirmed in game; see the v5 notes below). The skinned part
   (the two benches until v3; they are static now, in the court) is the burning Steward: a 10 s loop in which he
   bursts out of the White Tree's base, runs across the lawn (footsteps between the Tree's roots), the court and down
   the middle of the prow, steps onto the lookout at its point (the pennant moved to the east parapet), throws himself
@@ -475,6 +475,88 @@ are `TimedTrigger` files on bones listed in `BoneUsage` (as the stock gold mine 
     likely the 3.6 s of the founding animation and camera move). If he appears mid-run or not at all after a capture,
     the clip clock is not per model: then Denethor must move into a model effect (the stock XCOM trooper effects are
     skinned figures in FXShader_Skinned; effect clocks start when the effect is created).
+  - *v5 multiplayer WARD + the capture test (2026-11-30).* No DLL hook can forbid an attack or a capture (no
+    CanAttack/CanCapture GameEvent; `Game.SetPausePlayer` is a local hotseat pause), so: the synced capture handler
+    gives the city `BUILDING_MEC_FALL_WARD` (+10000 hit points, never constructible: `CityCanConstruct`; maintenance
+    1 so it is sellable); the capturer's client SELLS it when its delayed popup appears (`Network.SendSellBuilding`: a
+    synchronised command, so every client lifts it together); if the sale is refused, or an AI captured, the
+    capturer's next `PlayerDoTurn` lifts it. Test switches: `FALL_ON_FOUND` now False; `CAPTURE_TEST` True: when an AI
+    founds a city with a fall (Gondor: Minas Tirith) the first human meets it, declares war and gets Musketmen on every
+    free tile next to the city and Artillery on every free tile two away (log line `MEC_LMI: TEST capture army`).
+  - *v5 the screens in order (2026-11-30; the user's test: Aragorn's defeat screen covered the fall).* The engine
+    opens the leader view by itself on an AI leader message (Lua can only leave it: `UI.RequestLeaveLeader`), so:
+    the capture (`MEC_LandmarkImprovements.lua`) fires `LuaEvents.MEC_FallCaptured` -> the new context
+    `MEC_FallLeader` (this player's capture only) holds for 8 s (`MEC_FallHoldState`) and is busy (`MEC_FallBusy`);
+    the stock leader screens (BNW LeaderHeadRoot + DiscussionDialog, base DiploTrade; `build_dlc.build_leader_hold`
+    splices `MEC_LeaderHold.lua` and wraps their AILeaderMessage handler) swallow messages meanwhile, the root leaves
+    the leader view and forwards them; after the fall `MEC_FallLeader` shows each one (the leader's scene picture =
+    his scene XML's FallbackImage, 1600x900 filling the screen; title; words; Close), then the capture popup (which
+    waits while busy, at most 60 s). `test_fall_ui.py` plays the whole order with the BUILT files in separate Lua
+    states on one event bus. Untested in game: leaving the leader view the instant it opens; the message arriving
+    after the capture event (if it comes first, it is not held).
+  - *v5 in-game test 1 (2026-11-30): NOTHING played.* Lua.log: the FALL variant was set at the capture (a new
+    model), the popup was held, the ward sold: all right. So under the SNAPSHOT layout handler a new landmark model
+    does NOT start its clip at 0: the clip runs on a shared clock (with the hour-long clip he was always in the
+    hidden part; the flame triggers ride the same clock). Also seen: during the capture the city briefly carried the
+    new owner's default name (The Shire), so its tile got Bag End for an instant before the FALL variant (harmless).
+    Experiment 2: the FALL row uses LayoutHandler ANIMATED (the stock animated landmarks: oil rig, polder, the camp
+    animals; `improvements` row `layout`) and a 30 s cycle (`denethor.ONCE_T = 30`): if he bursts from the Tree at the
+    capture, ANIMATED gives each model its own clock (then ONCE_T back to 3600); if he first appears at a random
+    moment of the 30 s, the clock is shared there too (next: a unit or a model effect).
+  - *v5 in-game test 2 (2026-11-30, ANIMATED + 30 s cycle; the user's video `screenshots/fall.mp4`).* Try 1: the fall
+    played at the capture, then the popup. Try 2 (a second game in the same session): nothing during the 8 s, but
+    1-2 s after ANNEX he burst from the Tree and ran the whole fall (video 0:17.5-0:22.5; Lua.log: nothing touched
+    the tile at the annex). So under ANIMATED a FRESH model starts its clip at 0, but changing the improvement in the
+    game state did not always rebuild the art at the capture, and any later rebuild of the city's art (annexing)
+    replays it. Hence v5c: the fall is ART ONLY. The game state keeps the plain landmark (no g_Falling); the capture
+    fires `LuaEvents.MEC_FallCaptured(x, y, capturer, plain, fall, isCapture)` on every client; `MEC_FallLeader.lua`
+    (every client that has revealed the tile) swaps the tile's art on its own renderer 0.3 s later
+    (`Events.SerialEventImprovementDestroyed` + `SerialEventImprovementCreated` with the FALL improvement, the stock
+    DebugMode way, replaying the engine's own recorded arguments for that tile) and back to the plain art at 8.6 s.
+    ONCE_T back to 3600 s. Untested in game: Lua firing those renderer events (DebugMode does).
+  - *v5 in-game test 3 (2026-11-30, `screenshots/fall2.mp4`): art swap from Lua: the DESTROY worked, the CREATE (fall
+    and plain) did not: the landmark vanished, the stock city showed (a reload restores it: the game state was
+    plain all along). Likely: Destroyed + Created in one frame, the destroy processed last. Now the create comes
+    0.25 s after the destroy; every art event for 30 s after a capture is logged (`MEC_FallLeader: [t] event ...`).
+    Also: GenericPopup.lua includes EVERY `*Popup.lua` (base, Expansion2, ours) in a changing order and the last one
+    wins: our PuppetCityPopup.lua replacement loaded first that session (popup not held). Now
+    `MECFallHoldPopup.lua` WRAPS whatever capture layout ends up in PopupLayouts (metatable), holding it while
+    `MEC_FallBusy`; the camera move is in MEC_FallLeader. `test_fall_ui.py` runs both include orders.
+  - *v5 in-game test 4 (2026-11-30) + the final attempt.* Lua.log: `MECFallHoldPopup.lua:18: attempt to call global
+    'rawget'`: the game's UI Lua has no rawget/rawset (the wrapper never ran: no hold). The Lua art events were
+    delivered together ~0.9 s late (Destroyed + Created in one batch: the tile emptied), and the later, separate
+    Created (plain) was ignored too: the renderer does not take a Lua SerialEventImprovementCreated. The engine's own
+    order at a capture: our CityCaptureComplete script first, then CityCaptured + CityCreated (the city's art
+    rebuilt). Final attempt = the game-state design of a4a4b57 + test 2's ANIMATED (`g_Falling`: the FALL variant
+    from the capture to the capturer's next turn, hour-long clip) with: no Bag End blip (SetPopulation does not sync
+    a plot the capture left cleared), the popup wrapper installed on the first frame after loading (no rawget), the
+    ward, the held leader screen, the camera move and the 30 s art-event log. If it still fails, the capture
+    animation is shelved (the user's decision).
+  - *v5 in-game test 5 (2026-11-30): the city kept its model, the popup was held, but NO fall.* The log shows the
+    engine itself created the FALL art 1.2 s after the capture (`ImprovementCreated(42, 22, 4, 4, 0, 50, ...)`), and
+    nothing ran: a landmark's clip runs on a GAME-WIDE clock even under ANIMATED (test 2's runs at the capture and after
+    the annex were the 30 s cycle coming round). No stock decision tree has a one-shot (`loop="false"`) sequence. Also:
+    the engine's ImprovementCreated carries an ART index (50), not the improvement ID (35): why the Lua art swap drew
+    nothing. Final design: DENETHOR IS A MODEL EFFECT (`MEC_DenethorFall`: the skin's meshes in a stock skinned
+    effect file, FXShader_Skinned showing the baked texture, ZMode 4 like the XCOM troopers; his run + fall on the
+    effect's own clock, an hour long; his flames = the effect's own lasting triggers on its effect bones;
+    `lmodel.write_fx_skinned`, `build_models` FX_FIGURE). The FALL landmark stands still (`_Hold`, 3600 s) and its one
+    lasting trigger on `root` spawns the effect when the game creates the FALL model (the capture). Popup hold 10 s.
+  - ***v5 CONFIRMED in game (2026-11-30, the user: "Perfect, we made it ... the current approach works perfectly").***
+    The rules this cost five tests to learn (they hold for every landmark):
+    1. A landmark's idle clip runs on a GAME-WIDE clock (SNAPSHOT and ANIMATED alike): creating, swapping or
+       rebuilding the model never restarts it. Never build a one-off moment on a landmark clip.
+    2. A MODEL EFFECT spawned by a LASTING trigger (time 0, duration >= the landmark's loop) appears when the game
+       creates the landmark's model and runs ITS OWN clip from that moment: the way to play something once, at a
+       chosen moment. Set the effect's fScrollTime >= its clip (here 3600 s) so it never restarts.
+    3. A skinned figure can be a model effect (FXShader_Skinned showing a baked texture, ZMode 4, like the stock XCOM
+       troopers); its own TimedTrigger file can hang further effects (his flames) on its bones.
+    4. Swap the improvement in the GAME STATE from a synchronised GameEvent (multiplayer-safe) to choose the moment;
+       a Lua SerialEventImprovementCreated draws nothing (its 6th argument is an art index), Destroyed does work.
+    5. The game's UI Lua has no rawget/rawset; GenericPopup.lua includes EVERY *Popup.lua in a changing order (wrap,
+       don't replace); a held popup / leader message must wait for the effect (the art appears ~1.2 s after the
+       capture).
+    Release checklist: `improvements.CAPTURE_TEST` (the test army) and `REVEAL_MAP` off; `FALL_ON_FOUND` stays off.
   - *Build:* `build_skins` now takes `EXTRA_STATICS` + a module's `idle_samples`; `LM_CACHE=1` reuses the baked city
     (`build/landmarks/work/cache`), `LM_FAST=1` skips the big preview: a motion change rebuilds in ~25 s.
   - *Untested in game:* a 30-bone skinned figure beside five extra statics (Smaug v9's layout drew); 500-span rotation

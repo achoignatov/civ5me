@@ -300,6 +300,10 @@ EFFECTS = {
                      file='MEC_DenethorLimb.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
     'DEN_SHIN': dict(name='ART_DEF_VEFFECT_MEC_DEN_SHIN', model='ART_DEF_MEFFECT_MEC_DEN_SHIN',
                      file='MEC_DenethorShin.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
+    # v5 (2026-11-30): Denethor HIMSELF as a skinned model effect (like the stock XCOM troopers): his run + fall from
+    # the effect's own creation (a landmark's clip runs on a game-wide clock; an effect's from when it is spawned)
+    'DEN_FALL': dict(name='ART_DEF_VEFFECT_MEC_DEN_FALL', model='ART_DEF_MEFFECT_MEC_DEN_FALL',
+                     file='MEC_DenethorFall.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
     'SMAUG_FUME': dict(name='ART_DEF_VEFFECT_MEC_SMAUG_FUME', model='ART_DEF_MEFFECT_MEC_SMAUG_FUME',
                        file='MEC_SmaugFume.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
     # the Balrog: the glow of his eyes and maw (glow.py), our animated flame tongues (flames.py) on the head, the
