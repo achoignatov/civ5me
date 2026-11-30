@@ -54,12 +54,12 @@ G0 = 0.45                          # the meadow, just above the game's ground
 
 # The hill: a Gauss bell, narrower to the north, broader to the south (so the front cut into it stands tall)
 HILL = (0.0, 6.0)
-HH = 54.0                          # v12b (user: "a little taller and wider at its top"): 44 -> 54, a flatter top
-SX, SYN, SYS = 34.0, 23.0, 33.0
+HH = 49.0                          # v12b (user: "a little taller and wider at its top"): 44 -> 54, a flatter top
+SX, SYN, SYS = 31.0, 21.0, 31.0         # v12c: 49 high (between v12 and v12b), a little less spread
 PB = 1.4                           # super-Gaussian: exp(-q^PB) is flatter on top than a Gauss bell (PB = 1)
 WALL_H = 21.0                      # the stone front's height; above it a steep bank of turf climbs to the hill
 BANK = 1.25                        # the bank's slope above the front (rise per unit back)
-FOOT_X, FOOT_N, FOOT_S = 64.0, 38.0, 40.0   # its outline: an ellipse +-64 east-west (half-way into the W/E
+FOOT_X, FOOT_N, FOOT_S = 56.0, 34.0, 37.0   # its outline: an ellipse +-64 east-west (half-way into the W/E
                                            # tiles), 38 north / 40 south of HILL (the shore cuts the south)
 # The river along the southern edges of the capital's tile and its W/E neighbours (the edges zigzag between y -38.8
 # under each tile's centre and -19.4 at the corners; the game draws the river smoothed: about -35 under the centre and
@@ -75,6 +75,7 @@ GATE_X = 7.5                       # the garden gate in the fence along the shor
 TREE = (0.0, 9.0)                  # the oak on the summit
 CHIM = (12.5, 14.0, 9.0)           # the chimney: local (l, back), height above the turf
 TUFTS = 6800
+TUFTS2 = 4500                      # the second grass part (v12c)
 CROWN = {}
 LOOP = 24.0                        # the idle loop (s) = the candle flicker's loop
 
@@ -244,11 +245,11 @@ def _nkey(p):
 def normals(p, mat):
     """Custom normals (bake.py): each grass tuft lit like the hill's surface under it, each leaf card like the outside
     of its leaf mass (set when the card is made, CARD_N); otherwise leaves lit as one crown."""
-    if mat.startswith('grassS') or mat.startswith('leafS'):
+    if mat.startswith('grassS') or mat.startswith('grassT') or mat.startswith('leafS'):
         n = CARD_N.get(_nkey(p))
         if n is not None:
             return n
-    if mat.startswith('grassS'):
+    if mat.startswith('grassS') or mat.startswith('grassT'):
         return (0.0, 0.0, 1.0)
     if mat.startswith('leafS') and CROWN:
         (cx, cy, cz), (rx, ry, rz) = CROWN['c'], CROWN['r']
@@ -268,12 +269,13 @@ def card_n(b, mat, c, facing, w, hgt, n, roll=0.0):
 
 # ----------------------------------------------------------------------------------------------- materials
 def land_palette():
-    material('grass', h('6c8a3f'), h('5b7a35'), zramp=[(FLOOR, h('667f3b')), (8.0, h('6a873e')), (24.0, h('73904a')),
-                                                       (54.0, h('7b974e'))],
-             slope_color=h('5f7a3a'), slope_start=0.8)
+    # v12c (the user: "more saturated green"): a lush summer green
+    material('grass', h('4a8e24'), h('3f7d1f'), zramp=[(FLOOR, h('3f7d1e')), (8.0, h('478a22')), (24.0, h('4f9626')),
+                                                       (50.0, h('57a02a'))],
+             slope_color=h('3d761d'), slope_start=0.8)
     blib.PALETTE['grass'].update(scale=0.35, cavity=0.45,
-                                 speckle=[(3.5, 0.05, h('dcd8c0')), (2.6, 0.04, h('c9ad3e')), (1.6, 0.22, h('4f6c2b')),
-                                          (2.2, 0.16, h('82a052')), (3.0, 0.025, h('b4503f'))])
+                                 speckle=[(3.5, 0.05, h('eeeee4')), (2.6, 0.04, h('e8c62a')), (1.6, 0.22, h('2c6514')),
+                                          (2.2, 0.16, h('6cb236')), (3.0, 0.02, h('c8467a'))])
     material('earth', h('6d5e45'), h('5a4d39'))
     blib.PALETTE['earth'].update(scale=0.6, cracks=0.8, cavity=0.4, speckle=[(2.5, 0.2, h('5f7a3a'))])
     material('stone', h('948670'), h('7f735f'))                       # mortared field stone, warm
@@ -287,27 +289,30 @@ def land_palette():
     blib.PALETTE['timber'].update(scale=1.6, vcracks=(0.6, 0.35), cavity=0.55)
 
 
-GRASS_SPRITES = [                  # v12b: six kinds of tuft (was three)
-    ('grassS0', lambda: sprites.grass_tuft(21)),                                                      # meadow
-    ('grassS1', lambda: sprites.grass_tuft(22, flowers=9)),                                           # daisies, clover
-    ('grassS2', lambda: sprites.grass_tuft(23, dry=0.45)),                                            # dry
-    ('grassS3', lambda: sprites.grass_tuft(24, n=420, dry=0.05, base=(0.16, 0.27, 0.09),
-                                           tip=(0.40, 0.55, 0.22))),                                  # lush, dark
-    ('grassS4', lambda: sprites.grass_tuft(25, n=240, dry=0.1, tip=(0.62, 0.70, 0.36))),             # sunlit
-    ('grassS5', lambda: sprites.grass_tuft(26, n=260, dry=0.3, flowers=15))]                         # flowering
-LEAF_SPRITES = [                   # v12b: six paintings of oak leaves, from the shade to the sun (was three)
-    ('leafS0', lambda: sprites.leaf_cluster(11, light=-0.16, base=(0.24, 0.36, 0.13))),
-    ('leafS1', lambda: sprites.leaf_cluster(14, light=-0.08)),
-    ('leafS2', lambda: sprites.leaf_cluster(12, light=0.0)),
-    ('leafS3', lambda: sprites.leaf_cluster(15, light=0.04, base=(0.31, 0.43, 0.15))),
-    ('leafS4', lambda: sprites.leaf_cluster(13, light=0.12, base=(0.34, 0.46, 0.17))),
-    ('leafS5', lambda: sprites.leaf_cluster(16, light=0.16, base=(0.38, 0.48, 0.18)))]
+# v12c: the new painters (sprites.meadow_tuft / oak_spray: fewer, larger, light-modelled blades and leaves). Each
+# grass part has six kinds in the same ROLES (the placement picks a role): meadow, flowers A, dry, lush, sunlit,
+# flowers B.
+GRASS_SPRITES = {
+    'grassS': [lambda: sprites.meadow_tuft(21, kind='meadow'), lambda: sprites.meadow_tuft(22, kind='daisies'),
+               lambda: sprites.meadow_tuft(23, kind='dry'), lambda: sprites.meadow_tuft(24, kind='lush'),
+               lambda: sprites.meadow_tuft(25, kind='sunlit'), lambda: sprites.meadow_tuft(26, kind='buttercups')],
+    'grassT': [lambda: sprites.meadow_tuft(31, kind='meadow', light=0.04), lambda: sprites.meadow_tuft(32, kind='clover'),
+               lambda: sprites.meadow_tuft(33, kind='seeds'), lambda: sprites.meadow_tuft(34, kind='lush'),
+               lambda: sprites.meadow_tuft(35, kind='sunlit'), lambda: sprites.meadow_tuft(36, kind='seeds', light=0.06)]}
+LEAF_SPRITES = [                   # six oak shoots, from the crown's shade to its sun
+    ('leafS0', lambda: sprites.oak_spray(11, light=-0.24, sat=0.04)),
+    ('leafS1', lambda: sprites.oak_spray(14, light=-0.12)),
+    ('leafS2', lambda: sprites.oak_spray(12, light=0.0)),
+    ('leafS3', lambda: sprites.oak_spray(15, light=0.06, hue=-0.008)),
+    ('leafS4', lambda: sprites.oak_spray(13, light=0.14, young=0.22)),
+    ('leafS5', lambda: sprites.oak_spray(16, light=0.22, young=0.32))]
 
 
-def grass_palette():
+def grass_palette(prefix='grassS'):
     land_palette()
-    for name, img in GRASS_SPRITES:
-        material(name, h('5b7a35'), ao=False, spec=0.12, refl=4)
+    for i, img in enumerate(GRASS_SPRITES[prefix]):
+        name = '%s%d' % (prefix, i)
+        material(name, h('3f7d1f'), ao=False, spec=0.14, refl=5)
         blib.PALETTE[name].update(sprite=_sprite(name, img))
 
 
@@ -320,7 +325,7 @@ def bark_palette():
 def leaf_palette():
     land_palette()
     for name, img in LEAF_SPRITES:
-        material(name, h('4f6c2b'), ao=False, spec=0.15, refl=6)
+        material(name, h('3a7a1c'), ao=False, spec=0.28, refl=10)       # a little waxy sheen
         blib.PALETTE[name].update(sprite=_sprite(name, img))
 
 
@@ -561,18 +566,22 @@ def land_normal(x, y, d=0.8):
     return Vector((-gx, -gy, 1.0)).normalized()
 
 
-def build_grass(b):
+def build_grass(b, prefix='grassS', seed=1954, n=None):
     b.normal_fn = normals
     b.tiny_px = 0
     b.ao_distance = 3.0
     b.sprite_v = 0.75                  # cards only: the sprite strip may take most of the texture (6 kinds)
-    grass_palette()
-    made = grass_tufts(b, random.Random(1954), TUFTS)
-    print('  Bag End: %d grass tufts' % made)
+    grass_palette(prefix)
+    made = grass_tufts(b, random.Random(seed), n or TUFTS, prefix)
+    print('  Bag End: %d grass tufts (%s)' % (made, prefix))
     check_shore(b, 'grass')
 
 
-def grass_tufts(b, rng, n):
+def build_grass2(b):
+    build_grass(b, 'grassT', 2954, TUFTS2)
+
+
+def grass_tufts(b, rng, n, prefix='grassS'):
     """Tufts of meadow grass (v12b: smaller, twice as many, six kinds): one cut-out card each (painted blades,
     sprites.grass_tuft), facing the game's camera and leaning back a little, LIT LIKE THE HILL'S SURFACE under it (its
     normal), so the bell's shape reads through the grass; lush and dark in the hollows and low down, sunlit and dry on
@@ -603,17 +612,18 @@ def grass_tufts(b, rng, n):
         nrm = land_normal(x, y)
         sun = nrm.dot(SUN)
         s = rng.uniform(0.75, 1.25) * (1.0 + 0.2 * hill)
-        w, hgt = 2.6 * s, 1.75 * s
+        w, hgt = 2.4 * s, 2.0 * s
         drift = fbm(x * 0.09, y * 0.09, 2, 91)                     # flowers in drifts, dry patches in others
         r = rng.random()
         if drift > 0.18 and r < 0.45:
-            m = rng.choice(('grassS1', 'grassS5'))
+            role = rng.choice((1, 5))                              # flowers, in drifts
         elif sun > 0.86 and r < 0.4:
-            m = rng.choice(('grassS4', 'grassS2'))
+            role = rng.choice((4, 2))                              # sunlit, dry
         elif sun < 0.72 or z < 3.0:
-            m = 'grassS3' if r < 0.6 else 'grassS0'
+            role = 3 if r < 0.6 else 0                             # lush in the shade and low down
         else:
-            m = ('grassS0', 'grassS0', 'grassS3', 'grassS4', 'grassS2')[int(r * 5)]
+            role = (0, 0, 3, 4, 2)[int(r * 5)]
+        m = '%s%d' % (prefix, role)
         a = math.radians(-90 + rng.uniform(-22, 22))
         f = (math.cos(a), math.sin(a), 0.34)                       # leaning back: seen from above too
         card_n(b, m, (x, y, z + hgt / 2), f, w, hgt, tuple(nrm * 0.85 + Vector((0, 0, 0.15))), roll=rng.uniform(-6, 6))
@@ -644,8 +654,20 @@ def build_wood(b):
     # fissured bark at no vertex cost (Treebeard's relief bake)
     b.relief = dict(mats=['bark'], levels=2, scale=0.9, stretch=4.0, strength=0.45, emboss=0.9)
     x, y = TREE
-    oak(b, _Null(), random.Random(1419), x, y, raw_h(x, y))
+    oak(b, _Null(), _Null(), random.Random(1419), x, y, raw_h(x, y))
     check_shore(b, 'wood')
+
+
+def build_twigs(b):
+    """v12c: the oak's FINE TWIGS (a fifth order, its own model: thin tubes double their vertices in the bake), seen
+    through the gaps between the leaf masses."""
+    b.normal_fn = normals
+    b.tiny_px = 0
+    b.ao_distance = 3.0
+    bark_palette()
+    x, y = TREE
+    oak(_Null(), _Null(), b, random.Random(1419), x, y, raw_h(x, y))
+    check_shore(b, 'twigs')
 
 
 def build_crown(b):
@@ -655,11 +677,11 @@ def build_crown(b):
     b.sprite_v = 0.75
     leaf_palette()
     x, y = TREE
-    oak(_Null(), b, random.Random(1419), x, y, raw_h(x, y))
+    oak(_Null(), b, _Null(), random.Random(1419), x, y, raw_h(x, y))
     check_shore(b, 'crown')
 
 
-def oak(wb, lb, rng, x, y, z):
+def oak(wb, lb, tb, rng, x, y, z):
     """The oak over Bag End (wood into wb, leaves into lb): a massive trunk of twisted strands flaring into buttress
     roots that grip the hilltop, rising bare to FORK_H, seven great limbs climbing and spreading (shorter and steeper
     towards the camera, so the crown does not hide the trunk), three more orders of gnarled branches; the foliage in
@@ -720,9 +742,16 @@ def oak(wb, lb, rng, x, y, z):
         radii = [max(0.06, r0 * (1.0 - 0.5 * i / (nn - 1))) for i in range(nn)]
         tube(wb, 'bark', [tuple(q) for q in path], radii, n=SIDES[depth], tip=depth >= 3)
         if depth == 2:
-            masses.append((path[-1], rng.uniform(3.6, 5.2), 16))           # a mass at each branch's end
+            masses.append((path[-1], rng.uniform(3.6, 5.2), 26))           # a mass at each branch's end
         elif depth == 3:
-            masses.append((path[-1], rng.uniform(2.2, 3.2), 7))            # a small one at each twig
+            masses.append((path[-1], rng.uniform(2.2, 3.2), 11))           # a small one at each twig
+            for kk in range(3):                                             # fine twigs (their own model, tb)
+                i = min(nn - 1, 1 + kk)
+                q = path[i]
+                dd = (path[-1] - path[0]).normalized()
+                dd = (dd + Vector((rng.gauss(0, 0.6), rng.gauss(0, 0.6), rng.gauss(0.25, 0.4)))).normalized()
+                ft = [q, q + dd * L * 0.28, q + dd * L * 0.5 + Vector((0, 0, L * 0.06))]
+                tube(tb, 'bark', [tuple(v_) for v_ in ft], [radii[i] * 0.55, radii[i] * 0.35, 0.05], n=3, tip=True)
         if KIDS[depth] == 0:
             return
         nk = KIDS[depth] + (1 if depth == 2 and rng.random() < 0.3 else 0)
@@ -774,7 +803,7 @@ def oak(wb, lb, rng, x, y, z):
             yaw = math.radians(rng.uniform(-40, 40))
             f = Vector((CAM.x * math.cos(yaw) - CAM.y * math.sin(yaw), CAM.x * math.sin(yaw) + CAM.y * math.cos(yaw),
                         CAM.z))
-            sz = rng.uniform(3.4, 5.0) * (mr / 4.4) ** 0.5
+            sz = rng.uniform(2.9, 4.3) * (mr / 4.4) ** 0.5
             card_n(lb, m, tuple(p), tuple(f), sz, sz, tuple(nrm), roll=rng.uniform(-35, 35))
             ncard += 1
     print('  the oak: %d leaf cards in %d masses' % (ncard, len(masses)))
@@ -962,8 +991,8 @@ def _still(t):
 GAZE = dict(fn=_still, T=LOOP, spans=60)
 EYE_C = (BAG['x'], BAG['y'], BAG['z'])
 
-EXTRA_STATICS = [('front', build_front, 2048), ('grass', build_grass, 2048), ('wood', build_wood, 2048),
-                 ('crown', build_crown, 2048)]
+EXTRA_STATICS = [('front', build_front, 2048), ('grass', build_grass, 2048), ('grass2', build_grass2, 2048),
+                 ('wood', build_wood, 2048), ('twigs', build_twigs, 2048), ('crown', build_crown, 2048)]
 
 PREVIEW = [((0, -190, 250), (0, 6, 34), 34),                                     # the game's view
            ((0, -95, 48), (0, -20, 14), 40),                                       # Bag End's front

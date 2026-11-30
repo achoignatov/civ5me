@@ -408,3 +408,206 @@ def white_blossom(seed, px=512, n=58, leaves=34):
             cov = np.clip(1.6 * s - np.hypot(*np.mgrid[-3:4, -3:4]) + 0.5, 0, 1)
             _over(img, np.asarray((0.62, 0.52, 0.26), np.float32), cov, int(sx) - 3, int(sy) - 3)
     return np.clip(np.rint(img * 255), 0, 255).astype(np.uint8)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Bag End v12c (2026-11-30, the user: "believable and high-resolution grass and tree leaves ... more saturated green
+# ... make Bag End look alive"). The building shader has NO normal map (BuildingTextures: Diffuse, BuildingSREF + the
+# engine's irradiance/spec ramps), so every leaf's and blade's light and shade is painted here: fewer, LARGER leaves
+# and blades than the v8 painters (each readable at the game's zoom), each modelled in light (a lit and a shaded
+# half, a curl darkening its edges, a midrib, veins, a bright rim on the sunny side), in a saturated summer green.
+OAK_GREEN = (0.16, 0.40, 0.06)
+
+
+def _oak_leaf(img, x, y, ang, L, W, col, s, rng):
+    """One oak leaf, stalk at (x, y) pointing along ang: obovate (widest two thirds out), five to seven rounded
+    lobes with deep sinuses (alternating on the two sides), a short stalk; painted in light: the half towards the sun
+    (upper left) lighter, the edges darker where the leaf curls, a pale midrib and faint lateral veins, a bright rim
+    along the sunny edge."""
+    g = int(L + 4)
+    yy, xx = np.mgrid[-g:g + 1, -g:g + 1].astype(np.float32)
+    ca, sa = math.cos(ang), math.sin(ang)
+    u = (xx + 0.5) * ca + (yy + 0.5) * sa
+    v = -(xx + 0.5) * sa + (yy + 0.5) * ca
+    stalk = 0.08
+    t = np.clip((u / L - stalk) / (1 - stalk), 0, 1)
+    nl = rng.uniform(2.6, 3.6)                                          # lobes per side
+    env = 0.5 * W * np.clip(np.sin(np.pi * t ** 0.72), 0, 1) ** 0.65
+    side = np.where(v > 0, 0.0, 0.5)
+    lobe = 0.58 + 0.42 * np.abs(np.cos((t * nl + side) * np.pi)) ** 0.55
+    half = env * lobe
+    d = np.abs(v) - half
+    d = np.where((u < stalk * L) | (u > L), 99.0, d)
+    cov = np.clip(0.6 - d, 0, 1)
+    st = (u >= 0) & (u < stalk * L + 1) & (np.abs(v) < 0.9 * s)          # the stalk
+    cov = np.maximum(cov, st.astype(np.float32))
+    rel = np.clip(np.abs(v) / np.maximum(half, 1e-3), 0, 1)
+    lit_side = np.sign(-sa * -0.7 + ca * -0.7 * 0.0 + 1e-6)            # which half faces the sun (upper left)
+    shade = np.where(v * lit_side > 0, 1.12, 0.84)
+    shade = shade * (1.0 - 0.28 * rel ** 2.2)                           # curl: darker towards the edges
+    shade = shade * (0.9 + 0.2 * t)                                     # the tip catches more light
+    rgb = np.asarray(col, np.float32)[None, None, :] * shade[..., None]
+    vein = (np.abs(v) < 0.7 * s) & (t > 0.0) & (t < 0.92)
+    lat = (np.abs(((t * nl * 2 + rel * 0.6) % 1.0) - 0.5) < 0.06) & (rel < 0.8) & (rel > 0.12)
+    rgb = np.where(vein[..., None], np.minimum(1, np.asarray(col) * 1.55 + 0.04), rgb)
+    rgb = np.where(lat[..., None], rgb * 1.12, rgb)
+    rim = (d > -1.4 * s) & (d < 0.6) & (v * lit_side > 0)
+    rgb = np.where(rim[..., None], np.minimum(1, rgb * 1.25 + 0.03), rgb)
+    _over(img, np.clip(rgb, 0, 1), cov, int(x) - g, int(y) - g)
+
+
+def oak_spray(seed, px=512, light=0.0, hue=0.0, sat=0.0, young=0.15, bark=(0.30, 0.25, 0.19)):
+    """A shoot of an oak in summer: a forking twig from the bottom middle, and at the end of every shoot a rosette
+    of four to seven leaves (oaks bunch their leaves at the shoot tips), back leaves darker, front ones lighter, some
+    young leaves a fresher yellow-green. light / hue / sat shift the whole painting (the crown's shade to its sun)."""
+    rng = np.random.default_rng(seed)
+    img = np.zeros((px, px, 4), np.float32)
+    s = px / 512.0
+    ends, twigs = [], []
+
+    def shoot(x, y, a, L, r, depth):
+        pts = [(x, y)]
+        for _ in range(6):
+            a += rng.normal(0, 0.12)
+            x, y = x + math.sin(a) * L / 6, y - math.cos(a) * L / 6
+            pts.append((x, y))
+        twigs.append((pts, r))
+        if depth < 2:
+            for k in range(int(rng.integers(3, 5))):
+                j = int(rng.integers(1, 6))
+                sd = -1 if k % 2 else 1
+                shoot(pts[j][0], pts[j][1], a + sd * rng.uniform(0.5, 1.15), L * rng.uniform(0.5, 0.7), r * 0.6,
+                      depth + 1)
+        ends.append((x, y, a))
+        if depth >= 1:                                                  # a few leaves along the shoot too
+            for j in (2, 4):
+                ends.append((pts[j][0], pts[j][1], a + rng.choice((-1, 1)) * 1.1))
+    shoot(0.5 * px + rng.normal(0, 10 * s), 0.99 * px, rng.normal(0, 0.15), 0.4 * px, 3.4, 0)
+    leaves = []
+    for (x, y, a) in ends:
+        n = int(rng.integers(4, 7))
+        for k in range(n):
+            la = a + (k - (n - 1) / 2) * rng.uniform(0.45, 0.7) + rng.normal(0, 0.15)
+            L = rng.uniform(56, 88) * s
+            leaves.append((x, y, la, L, L * rng.uniform(0.48, 0.6), rng.uniform()))
+    leaves.sort(key=lambda q: q[5])                                     # back (dark) to front (light)
+    base = _hsv(OAK_GREEN, hue, sat, 0.0)
+    for (x, y, la, L, W, depth) in leaves:
+        sh = 0.68 + 0.5 * depth + light + 0.12 * (1 - y / px)
+        if rng.uniform() < young:
+            c = _hsv(np.array((0.36, 0.58, 0.10), np.float32), rng.normal(0, 0.015), rng.normal(0, 0.05), 0.0)
+        else:
+            c = _hsv(base, rng.normal(0, 0.02), rng.normal(0, 0.06), rng.normal(0, 0.035))
+        # the twig shows through the rosette: the leaf lies along its own angle from the shoot's end
+        _oak_leaf(img, x, y, la - math.pi / 2, L, W, np.clip(c * sh, 0, 1), s, rng)
+    for pts, r in twigs:                                                # the twigs over the leaves' stalks
+        _twig_line(img, pts, r, max(0.8, r * 0.45), bark, s)
+    return np.clip(np.rint(img * 255), 0, 255).astype(np.uint8)
+
+
+GRASS_DARK = (0.04, 0.15, 0.02)
+GRASS_MID = (0.13, 0.40, 0.05)
+GRASS_TIP = (0.36, 0.66, 0.12)
+
+
+def _blade(img, x0, h, bend, w0, col_base, col_mid, col_tip, s, px, rng, fold=True):
+    """One blade of grass from the bottom edge: tapering, curving, darker at its foot, its lit half lighter than its
+    shaded half (a folded blade), a pale midrib catching the light, a tip that may be a little straw-coloured."""
+    steps = max(4, int(h * px / 1.3))
+    lean = rng.choice((-1, 1)) if fold else 1
+    for i in range(steps):
+        t = i / (steps - 1)
+        x = (x0 + bend * h * t * t) * px
+        y = px - 1 - t * h * px
+        r = max(0.55 * s, w0 * 0.5 * (1.0 - t) ** 0.8)
+        col = (col_base * (1 - t) ** 2 + col_mid * 2 * t * (1 - t) + col_tip * t * t)
+        g = int(r) + 2
+        yy, xx = np.mgrid[-g:g + 1, -g:g + 1].astype(np.float32)
+        fx, fy = x - int(x), y - int(y)
+        dist = np.hypot(xx - fx, yy - fy)
+        cov = np.clip(r - dist + 0.5, 0, 1)
+        side = np.clip((xx - fx) * lean / max(r, 1e-3), -1, 1)          # -1 shaded edge .. +1 lit edge
+        sh = 0.86 + 0.22 * side
+        rgb = col[None, None, :] * sh[..., None]
+        rib = np.abs(xx - fx) < 0.5 * s
+        rgb = np.where(rib[..., None] & (t < 0.85), np.minimum(1, rgb * 1.22 + 0.02), rgb)
+        _over(img, np.clip(rgb, 0, 1), cov, int(x) - g, int(y) - g)
+
+
+def meadow_tuft(seed, px=512, kind='meadow', light=0.0, n=None):
+    """A tuft of Shire meadow grass, fewer and broader blades than grass_tuft (each readable), in a saturated summer
+    green, the short ones in front and lighter, the tall ones behind; kinds: 'meadow', 'lush' (dense, deep green),
+    'sunlit' (fresher, yellower tips), 'dry' (some straw blades), 'daisies', 'buttercups', 'clover' (trefoil leaves
+    and white / pink heads among short grass), 'seeds' (flowering grass: drooping seed heads on fine stems)."""
+    rng = np.random.default_rng(seed)
+    img = np.zeros((px, px, 4), np.float32)
+    s = px / 512.0
+    nb = n or dict(meadow=110, lush=150, sunlit=100, dry=100, daisies=85, buttercups=85, clover=60, seeds=80)[kind]
+    dark = np.array(GRASS_DARK, np.float32)
+    mid = _hsv(np.array(GRASS_MID, np.float32), 0.0, 0.0, light)
+    tip = np.array(GRASS_TIP, np.float32)
+    if kind == 'lush':
+        mid, tip = _hsv(mid, 0.01, 0.05, -0.06), _hsv(tip, 0.015, 0.05, -0.1)
+    if kind == 'sunlit':
+        mid, tip = _hsv(mid, -0.01, 0.0, 0.08), np.array((0.55, 0.76, 0.18), np.float32)
+    blades = []
+    for _ in range(nb):
+        x0 = 0.5 + rng.normal(0, 0.17)
+        if not 0.04 < x0 < 0.96:
+            continue
+        hh = rng.uniform(0.2, 1.0) ** 1.3 * 0.95 * (1.0 - 0.45 * abs(x0 - 0.5) * 2)
+        if kind == 'clover':
+            hh *= 0.6
+        bend = rng.normal(0, 0.2) + (x0 - 0.5) * 0.7
+        blades.append((hh, x0, bend, rng.uniform(9.0, 16.0) * s))
+    blades.sort(key=lambda q: -q[0])                                    # tall ones behind
+    for (hh, x0, bend, w0) in blades:
+        dry = kind == 'dry' and rng.uniform() < 0.35 or rng.uniform() < 0.03
+        c_mid = _hsv(mid, rng.normal(0, 0.015), rng.normal(0, 0.05), rng.normal(0, 0.05) + 0.12 * (1 - hh))
+        c_tip = np.array((0.74, 0.68, 0.36), np.float32) if dry else _hsv(tip, rng.normal(0, 0.015), rng.normal(0, 0.05),
+                                                                          rng.normal(0, 0.05))
+        if dry:
+            c_mid = c_mid * 0.6 + np.array((0.6, 0.56, 0.3), np.float32) * 0.4
+        _blade(img, x0, hh, bend, w0, dark, c_mid, c_tip, s, px, rng)
+
+    def disc(cx, cy, r, col, sq=1.0):
+        g = int(r) + 2
+        yy, xx = np.mgrid[-g:g + 1, -g:g + 1].astype(np.float32)
+        cov = np.clip(r - np.hypot(xx, yy * sq) + 0.5, 0, 1)
+        _over(img, np.asarray(col, np.float32), cov, int(cx) - g, int(cy) - g)
+    if kind == 'seeds':                                                 # flowering grass
+        for _ in range(int(rng.integers(5, 9))):
+            x, top = rng.uniform(0.25, 0.75) * px, rng.uniform(0.05, 0.3) * px
+            _twig_line(img, [(x, px - 1), (x + rng.normal(0, 8) * s, (px + top) / 2), (x + rng.normal(0, 14) * s, top)],
+                       1.2, 0.8, (0.45, 0.55, 0.22), s)
+            for k in range(18):
+                a = rng.uniform(-0.7, 0.7)
+                L = rng.uniform(10, 30) * s
+                gx, gy = x + math.sin(a) * L, top + k * 4.2 * s + math.cos(a) * L * 0.4
+                disc(gx, gy, 4.0 * s, _hsv(np.array((0.62, 0.55, 0.36), np.float32), rng.normal(0, 0.03),
+                                           rng.normal(0, 0.05), rng.normal(0, 0.05)), sq=1.6)
+    if kind in ('daisies', 'buttercups', 'clover'):
+        nfl = dict(daisies=9, buttercups=10, clover=12)[kind]
+        for k in range(nfl):
+            x, y = rng.uniform(0.15, 0.85) * px, rng.uniform(0.3, 0.72) * px
+            _twig_line(img, [(x, y), (x + rng.normal(0, 4) * s, px - 1)], 1.3, 1.1, GRASS_MID, s)
+            if kind == 'clover':
+                for a in (0.3, 2.4, 4.5):
+                    disc(x + 10 * s * math.cos(a), y + 6 + 10 * s * math.sin(a), 8 * s,
+                         _hsv(np.array((0.15, 0.38, 0.08), np.float32), 0, 0, rng.normal(0, 0.04)))
+                hc = (0.95, 0.93, 0.92) if rng.uniform() < 0.6 else (0.86, 0.56, 0.66)
+                disc(x, y - 12 * s, 9 * s, np.asarray(hc) * 0.82)
+                for j in range(10):
+                    disc(x + rng.normal(0, 4.5) * s, y - 12 * s + rng.normal(0, 4.5) * s, 2.6 * s, hc)
+                continue
+            if kind == 'daisies':
+                for a in np.linspace(0, 2 * math.pi, 15)[:-1]:
+                    disc(x + 14 * s * math.cos(a), y + 8.5 * s * math.sin(a), 5.6 * s, (0.97, 0.96, 0.93), sq=1.3)
+                disc(x, y, 6.2 * s, (0.95, 0.74, 0.12))
+                disc(x - 1.6 * s, y - 1.6 * s, 3.0 * s, (1.0, 0.88, 0.35))
+            else:
+                for a in np.linspace(0, 2 * math.pi, 6)[:-1]:
+                    disc(x + 6 * s * math.cos(a), y + 4 * s * math.sin(a), 5.2 * s, (0.98, 0.84, 0.1))
+                disc(x - 2 * s, y - 2 * s, 3.4 * s, (1.0, 0.96, 0.55))      # the glossy shine of a buttercup
+                disc(x, y + 1.5 * s, 2.2 * s, (0.75, 0.55, 0.05))
+    return np.clip(np.rint(img * 255), 0, 255).astype(np.uint8)

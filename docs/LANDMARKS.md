@@ -581,6 +581,16 @@ are `TimedTrigger` files on bones listed in `BoneUsage` (as the stock gold mine 
   (six `leaf_cluster` variants). Grass: 6,800 single cards in six kinds, each lit by the hill's surface normal under
   it, kinds by sun-facing, height and flower drifts. `bake.py`: a builder's `sprite_v` gives a cards-only part a
   taller sprite strip (a grid of 512 slots: 0.75 = 12 at 2048). Top of the tree ~110.
+  **v12c (the user: hill between v12 and v12b, less spread, saturated greens, "believable and high-resolution grass
+  and tree leaves ... look alive"):** hill 49 high, outline +-56 / 34 N / 37 S. Engine research: the BuildingShader's
+  textures are only `Diffuse` + `BuildingSREF` (+ the engine's irradiance / spec ramps; no normal map for buildings:
+  `ParameterSet1` of the stock material, shader names in the exe), so all leaf/blade light and shade is PAINTED:
+  `sprites.oak_spray` (oak shoots: rosettes of lobed leaves, each with a lit/shaded half, curl, midrib, veins, sunny
+  rim; young leaves yellow-green) and `sprites.meadow_tuft` (fewer, broader folded blades with a lit half and a midrib,
+  kinds meadow/lush/sunlit/dry/daisies/buttercups/clover/seeds), saturated summer greens. Parts: front, grass (6,800
+  tufts, `grassS*`), grass2 (4,500, `grassT*`: six more kinds), wood, twigs (a fifth order of fine twigs, its own
+  model), crown (5,297 cards in 367 masses) = 147k vertices in 8 models (the most for a landmark so far; Balrog v1's
+  156k was the skinned part failing). If parts go missing in game, cut grass2/twigs first.
 
 ## 5. Making a model
 
