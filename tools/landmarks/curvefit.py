@@ -111,6 +111,80 @@ def fit_quats(ts, Q, T, m):
     return dict(knots=[int(round(k * one_over)) for k in knots], controls=cq, one_over=one_over, entries=0x0000)
 
 
+# --------------------------------------------------------------------------- free knots, float (DaK32fC32f)
+# v5 (2026-11-30, Denethor falls ONCE when the city is captured): a clip of an hour whose first seconds carry the
+# motion and whose last span holds still. The 8/16-bit knot formats can't do that (255 uniform spans; 65535 ticks), so
+# every track is the stock DaK32fC32f (float knots + float controls, any dimension; e.g. the Byzantine leader scene's
+# positions, vendor/civ5/theodora_neutral_idle.gr2), a clamped quadratic B-spline on any knots.
+FLOAT_TEMPLATE = None
+
+
+def full_knots(interior, T):
+    """The clamped degree-2 knot vector [0, 0, 0, interior..., T, T, T]."""
+    return np.concatenate([[0.0, 0.0, 0.0], np.asarray(interior, float), [T, T, T]])
+
+
+def basis_matrix_u(ts, U):
+    """N x n values of the quadratic B-spline basis on the full knot vector U (n = len(U) - 3) at times ts."""
+    T = U[-1]
+    ts = np.clip(np.asarray(ts, float), 0.0, T)
+    n = len(U) - 3
+    A = np.zeros((len(ts), n))
+    for r, t in enumerate(ts):
+        i = int(np.searchsorted(U, t, side='right')) - 1
+        i = min(max(i, 2), n - 1)                                  # U[i] <= t < U[i + 1], clamped to the last span
+        left = [t - U[i + 1 - j] for j in range(3)]
+        right = [U[i + j] - t for j in range(3)]
+        Nv = [1.0, 0.0, 0.0]
+        for j in range(1, 3):
+            saved = 0.0
+            for k in range(j):
+                den = right[k + 1] + left[j - k]
+                tmp = Nv[k] / den if den > 0 else 0.0
+                Nv[k] = saved + right[k + 1] * tmp
+                saved = left[j - k] * tmp
+            Nv[j] = saved
+        A[r, i - 2:i + 1] = Nv
+    return A
+
+
+def float_variant(U, C):
+    """gr2.Variant of a DaK32fC32f curve: knots as Granny stores them (one per control: U[1:n+1], the second nudged
+    off zero like the stock files), controls flattened."""
+    import gr2
+    global FLOAT_TEMPLATE
+    if FLOAT_TEMPLATE is None:
+        import os
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'vendor', 'civ5',
+                            'theodora_neutral_idle.gr2')
+        r = gr2.read(path).root()
+        for tg in r['TrackGroups']:
+            for t in tg['TransformTracks']:
+                v = t['PositionCurve']['CurveData']
+                if 'CurveDataHeader_DaK32fC32f' in v.value:
+                    FLOAT_TEMPLATE = v.members
+                    break
+            if FLOAT_TEMPLATE is not None:
+                break
+    C = np.asarray(C, float)
+    n = len(C)
+    k = list(U[1:n + 1])
+    k[1] = max(k[1], min(5e-4, k[2] * 0.5))
+    return gr2.Variant(FLOAT_TEMPLATE, {'CurveDataHeader_DaK32fC32f': {'Format': 1, 'Degree': 2}, 'Padding': 0,
+                                        'Knots': [{'Real32': float(x)} for x in k],
+                                        'Controls': [{'Real32': float(x)} for x in C.ravel()]})
+
+
+def decode_float(value):
+    """(U, C) of a written DaK32fC32f curve (for the checks)."""
+    k = [x['Real32'] for x in value['Knots']]
+    c = np.array([x['Real32'] for x in value['Controls']])
+    n = len(k)
+    C = c.reshape(n, -1)
+    U = np.concatenate([[0.0], [0.0, 0.0], k[2:], [k[-1], k[-1]]])
+    return U, C
+
+
 # --------------------------------------------------------------------------- fast decoders (checks)
 class QuatTrack:
     def __init__(self, value):

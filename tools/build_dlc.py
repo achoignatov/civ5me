@@ -306,6 +306,29 @@ def build_lua():
             sp.replace(anchor2, rt + '\n' + anchor2 + '\n\tRT_SetupPlayers()', 1))
     open(os.path.join(ui, 'InGame.lua'), 'w', encoding='latin-1').write(ig.replace(anchor, hook, 1))
     build_loadscreen()
+    if LANDMARK_IMPROVEMENTS:
+        build_capture_popup()
+
+
+PUPPET_STOCK = os.path.join(ROOT, 'vendor', 'civ5', 'PuppetCityPopup_BNW.lua')  # DLC/Expansion2/UI/InGame/PopupsGeneric
+
+
+def build_capture_popup():
+    """In-game override of BNW's PuppetCityPopup.lua (the Annex / Puppet / Raze popup), at the same relative path
+    (InGame/PopupsGeneric/, which GenericPopup.lua includes by pattern): while a landmark's fall plays on the captured
+    city's tile (Denethor, 2026-11-30), the popup waits (tools/landmarks/MEC_FallPopup.lua)."""
+    ps = open(PUPPET_STOCK, encoding='latin-1', newline='').read()
+    fall = open(os.path.join(HERE, 'landmarks', 'MEC_FallPopup.lua'), encoding='utf-8').read().replace('\n', '\r\n')
+    head = 'PopupLayouts[ButtonPopupTypes.BUTTONPOPUP_CITY_CAPTURED] = function(popupInfo)'
+    hook = '\tif newCity == nil then\r\n\t\treturn false;\r\n\tend\r\n'
+    assert ps.count(head) == 1 and ps.count(hook) == 1, 'stock PuppetCityPopup.lua changed'
+    ps = ps.replace(head, fall + '\r\n' + head, 1)
+    ps = ps.replace(hook, hook + '\r\n\t-- Middle-earth: hold the popup while a landmark\'s fall plays (MEC_FallPopup)\r\n'
+                    '\tif not popupInfo.MEC_FallShown and MEC_IsFallPlot(newCity:Plot()) then\r\n'
+                    '\t\tMEC_DelayPopup(popupInfo, newCity:Plot());\r\n\t\treturn false;\r\n\tend\r\n', 1)
+    d = os.path.join(OUT, 'UI', 'InGame', 'PopupsGeneric')
+    os.makedirs(d, exist_ok=True)
+    open(os.path.join(d, 'PuppetCityPopup.lua'), 'w', encoding='latin-1', newline='').write(ps)
 
 
 def build_loadscreen():

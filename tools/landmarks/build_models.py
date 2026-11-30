@@ -229,7 +229,15 @@ def build_skins(lm, mod, do_preview=True):
         skins=dict(bones=bones, parts=parts),
         extra_statics=[dict(verts=_model_units(xr.verts, k), tris=xr.tris, diffuse=xdn, sref=xsn)
                        for xr, xdn, xsn in extras])
-    if hasattr(mod, 'idle_samples'):            # sampled motion, fitted (Denethor's run)
+    if hasattr(mod, 'once_samples'):            # v5: Denethor's ONE fall (free-knot float curves) + a rest idle
+        ts_, Q_, P_, U_ = mod.once_samples(k)
+        idle, fitted_ = lmodel.write_idle_float(OUT, '%s_%s.gr2' % (name, mod.IDLE_ONCE), name, bone_list, U_, ts_,
+                                                Q_, P_, extra_models=xnames)
+        verify_float(os.path.join(OUT, idle), name, ts_, Q_, P_)
+        rest = lmodel.write_idle_rest(OUT, '%s_%s.gr2' % (name, mod.IDLE_REST), name, bone_list, 10.0,
+                                      extra_models=xnames)
+        files += [rest]
+    elif hasattr(mod, 'idle_samples'):          # sampled motion, fitted (Denethor's run)
         ts_, Q_, P_, res_ = mod.idle_samples(k)
         idle = lmodel.write_idle_fitted(OUT, name, bone_list, mod.LOOP, ts_, Q_, P_, residual=res_,
                                         rot_spans=mod.SPANS, extra_models=xnames)
@@ -249,7 +257,7 @@ def build_skins(lm, mod, do_preview=True):
         # (bone, key) = lasting from the loop's start; (bone, key, time, duration) = fired at that time of the idle
         # loop (Smaug's smoke: at the breath out, so it is in step whatever the effect's own clock does)
         lmodel.write_triggers(os.path.join(OUT, trig), [(e[0], EFFECTS[e[1]]['name']) + tuple(e[2:]) for e in eff],
-                              max(10.0, mod.LOOP))
+                              max(10.0, getattr(mod, 'TRIGGER_HOLD', mod.LOOP)))
         files += [trig] + mod.model_effects(OUT, k)
     lmodel.write_fxsxml(os.path.join(OUT, name + '.fxsxml'), name + '.gr2', tex, animation=idle,
                         triggers_file=trig, trigger_model=name + '_Eye' if trig else None,
@@ -283,6 +291,32 @@ def build_skins(lm, mod, do_preview=True):
                     pipeline.preview('%s_Eye%d' % (name, j + 1), r.verts, r.tris, pims[j + 1], extra=mod.PREVIEW_EYE)
         finally:
             blib.HEX_IN, blib.HEX_OUT = hin, hout
+
+
+def verify_float(path, name, ts, quats, positions):
+    """Read a written free-knot float idle back (v5, Denethor's one fall): every sampled rotation within 5 degrees and
+    every position within 1 file unit of the motion (decoded from the stored knots and controls)."""
+    import curvefit
+    r = gr2.read(path).root()
+    tg = [g for g in r['TrackGroups'] if g['Name'] == name + '_Eye'][0]
+    worst_r = worst_p = 0.0
+    for t in tg['TransformTracks']:
+        bn = t['Name']
+        for key, want in (('OrientationCurve', quats.get(bn)), ('PositionCurve', positions.get(bn))):
+            if want is None:
+                continue
+            U, C = curvefit.decode_float(t[key]['CurveData'].value)
+            got = curvefit.basis_matrix_u(ts, U) @ C
+            if key == 'OrientationCurve':
+                got = got / np.linalg.norm(got, axis=1, keepdims=True)
+                w = curvefit.continuous(want)
+                dots = np.clip(np.abs(np.sum(got * w, axis=1)), 0, 1)
+                worst_r = max(worst_r, float(np.degrees(2 * np.arccos(dots)).max()))
+            else:
+                worst_p = max(worst_p, float(np.abs(got - np.asarray(want)).max()))
+    print('  float idle check: %d tracks, rotations worst %.3f deg, positions worst %.4f file units, clip %.0f s' % (
+        len(tg['TransformTracks']), worst_r, worst_p, r['Animations'][0]['Duration']))
+    assert worst_r < 5.0 and worst_p < 1.0, (worst_r, worst_p)      # as verify_fitted: the toes at the strike
 
 
 def verify_motions(path, name, bones, motions, T):

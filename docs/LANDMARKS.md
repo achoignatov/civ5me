@@ -455,6 +455,26 @@ are `TimedTrigger` files on bones listed in `BoneUsage` (as the stock gold mine 
     and drift 1.4 units back north (`DRIFT_BACK`) behind the gatehouse. `denethor_check` now really runs its
     prow/roof test (it sat after `__main__`): prow 0 samples, roof 2 at the hiding instant. `preview_denethor
     --view track:dx,dy,dz` locks the camera to him.
+  - *v5 (2026-11-30): he falls ONCE, when the city is captured* (installed, the experiment awaiting the in-game
+    test). Facts from the game's files: no stock decision tree plays a clip once (all 9 loop in every state, and a
+    landmark has no state Lua can switch to), so the clip is made an HOUR long instead: two idles for one model,
+    `MEC_LM_MinasTirith_Rest.gr2` (every bone at rest: he waits hidden inside the city, no flames; the
+    `MINAS_TIRITH` row) and `_Fall.gr2` (the run + fall from the Tree, then held hidden deep under the ground to
+    3600 s; the new row `MINAS_TIRITH_FALL` = same model + flame triggers held 3600 s, `fall_of`). The 8/16-bit knot
+    formats can't carry that (255 uniform spans; 65535 ticks), so `_Fall` is written in the stock float format
+    DaK32fC32f (free knots: every 0.02 s over the motion, then one span to 3600 s; template
+    `vendor/civ5/theodora_neutral_idle.gr2`; `curvefit.full_knots/basis_matrix_u/float_variant`,
+    `lmodel.write_idle_float/write_idle_rest`, `build_models.verify_float`). `MEC_LandmarkImprovements.lua`
+    (synced events only): `CityCaptureComplete` -> the plot shows the FALL variant (`g_FallOf`; a NEW model even on a
+    same-turn re-capture) until `PlayerDoTurn` of the capturer, then the plain landmark. Test switch
+    `improvements.FALL_ON_FOUND` (ON now): founding Minas Tirith plays it too. The Annex/Puppet popup waits:
+    `tools/landmarks/MEC_FallPopup.lua` spliced into BNW's `PuppetCityPopup.lua` (`build_dlc.build_capture_popup`,
+    `UI/InGame/PopupsGeneric/`): while the captured tile shows a `*_FALL` improvement, the camera goes to the city and
+    the stock popup is shown 8 s later (longer if another popup is open). **The experiment:** the whole design rests on
+    a new landmark model starting its clip at 0 (the user saw him already falling when Minas Tirith was founded: most
+    likely the 3.6 s of the founding animation and camera move). If he appears mid-run or not at all after a capture,
+    the clip clock is not per model: then Denethor must move into a model effect (the stock XCOM trooper effects are
+    skinned figures in FXShader_Skinned; effect clocks start when the effect is created).
   - *Build:* `build_skins` now takes `EXTRA_STATICS` + a module's `idle_samples`; `LM_CACHE=1` reuses the baked city
     (`build/landmarks/work/cache`), `LM_FAST=1` skips the big preview: a motion change rebuilds in ~25 s.
   - *Untested in game:* a 30-bone skinned figure beside five extra statics (Smaug v9's layout drew); 500-span rotation

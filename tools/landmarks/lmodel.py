@@ -437,6 +437,47 @@ def write_idle(out_dir, name, bones, gaze, extra_models=()):
     return fn, c
 
 
+def write_idle_float(out_dir, fn, name, bones, U, ts, quats, positions, extra_models=()):
+    """An idle of FREE knots U (curvefit.full_knots) in the float format (curvefit.float_variant): Denethor's ONE fall
+    (2026-11-30), dense knots over the motion, then one long span holding the last pose to the clip's end U[-1].
+    quats = {bone: N x 4 local rotations at ts}, positions = {bone: N x 3 local positions, FILE units, at ts}.
+    Returns (file name, {bone: (U, controls)}) for the checks."""
+    import numpy as np
+    import curvefit
+    curves = Curves(gr2.read(ANIM_TEMPLATE).root())
+    A = curvefit.basis_matrix_u(ts, U)
+    fitted = {}
+    e_tracks = []
+    for bname, parent, wpos, local in bones:
+        tr = track(curves, bname, local)
+        if bname in quats:
+            Q = curvefit.continuous(quats[bname])
+            C = curvefit.lsq(A, Q)
+            C = C / np.linalg.norm(C, axis=1, keepdims=True)
+            tr['OrientationCurve'] = {'CurveData': curvefit.float_variant(U, C)}
+            fitted[(bname, 'q')] = C
+        if bname in positions:
+            C = curvefit.lsq(A, np.asarray(positions[bname], float))
+            tr['PositionCurve'] = {'CurveData': curvefit.float_variant(U, C)}
+            fitted[(bname, 'p')] = C
+        e_tracks.append(tr)
+    groups = [('Tree cut', [track(curves, 'Tree cut')]), (name, [track(curves, name)])] + \
+        [(m, [track(curves, m)]) for m in extra_models] + [(name + '_Eye', e_tracks)]
+    write_animation(os.path.join(out_dir, fn), name + '_' + fn[len(name) + 1:-4], float(U[-1]), groups)
+    return fn, fitted
+
+
+def write_idle_rest(out_dir, fn, name, bones, T, extra_models=()):
+    """An idle in which every bone keeps its rest pose (Minas Tirith without Denethor: he waits at the bind pose,
+    hidden inside the city, until a capture)."""
+    curves = Curves(gr2.read(ANIM_TEMPLATE).root())
+    e_tracks = [track(curves, bname, local) for bname, parent, wpos, local in bones]
+    groups = [('Tree cut', [track(curves, 'Tree cut')]), (name, [track(curves, name)])] + \
+        [(m, [track(curves, m)]) for m in extra_models] + [(name + '_Eye', e_tracks)]
+    write_animation(os.path.join(out_dir, fn), name + '_' + fn[len(name) + 1:-4], float(T), groups)
+    return fn
+
+
 # --------------------------------------------------------------------------- .fxsxml + triggers
 def write_triggers(path, triggers, hold=10.0):
     """triggers: [(bone, visual effect name)] (from the loop's start, lasting) or [(bone, effect, time, duration)]:

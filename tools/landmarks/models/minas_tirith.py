@@ -925,6 +925,7 @@ FIRE_SETS = {                       # effect key: (effect file, bones, cards [(d
     'DEN_SHIN': ('MEC_DenethorShin', ['fxlegl', 'fxlegr'], _cards(4, 35, 0.2, (-1.1, -0.7), (0.8, 1.2), (1.8, 2.5))),
 }
 EFFECT_BONES = [(bn, key) for key, (_, bones, _) in FIRE_SETS.items() for bn in bones]
+TRIGGER_HOLD = _dn.ONCE_T                 # v5: the flames ride him for the whole once-clip (hidden after the fall)
 _MOTION = {}
 
 
@@ -947,6 +948,17 @@ SKIN_PARTS = [('denethor', build_denethor, 1024)]
 
 def weights(res, suffix):
     return _db.weights([v[0] for v in res.verts], getattr(res, 'vmat', None))
+
+
+# v5 (2026-11-30): Denethor falls ONCE, when the city is captured. Two idles for one model: _Rest (every bone at its
+# rest pose: he waits hidden inside the city; the normal landmark, no flames) and _Fall (the run + fall from the Tree
+# once, then hidden for an hour: the landmark's Fall variant, IMPROVEMENT_MEC_LM_MINAS_TIRITH_FALL, with the flames).
+IDLE_ONCE = 'Fall'
+IDLE_REST = 'Rest'
+
+
+def once_samples(k):
+    return _dn.samples_once(motion(), k)
 
 
 def idle_samples(k):

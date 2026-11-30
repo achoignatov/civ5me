@@ -133,13 +133,24 @@ IMPROVEMENTS = [
          textures=['Generic_Grey_8.dds', 'MEC_LM_MinasTirith_DIFF.dds', 'MEC_LM_MinasTirith_SREF.dds'] +
                   ['MEC_LM_MinasTirith_%d_%s.dds' % (k, t) for k in (2, 3, 4, 5, 6) for t in ('DIFF', 'SREF')] +
                   ['MEC_LM_MinasTirith_Eye_DIFF.dds', 'MEC_LM_MinasTirith_Eye_SREF.dds'],
-         animation=('MEC_LM_MinasTirith_Idle.gr2', 'Idle'),
-         # v4 (2026-11-30): the skinned part is Denethor running to his death; his flames hang on these bones
-         bones=['fxchest', 'fxhips', 'fxhead', 'fxarml', 'fxarmr', 'fxthil', 'fxthir', 'fxlegl', 'fxlegr'],
-         trigger=('FX_Triggers_MEC_LM_MinasTirith.ftsxml', 'MEC_LM_MinasTirith_Eye'),
+         # v5 (2026-11-30): Denethor waits hidden (the rest idle, no flames); he runs and falls only in the FALL
+         # variant below, which MEC_LandmarkImprovements.lua swaps in when the city is captured
+         animation=('MEC_LM_MinasTirith_Rest.gr2', 'Idle'),
          scale=0.25,
          name_keys=['TXT_KEY_CITY_NAME_MEC_MINAS_TIRITH'],
          aliases=['Minas Tirith', 'MinasTirith', 'Minas Anor']),
+    # v5: the same model with Denethor's ONE run and fall (a fresh model at the capture: its clip starts at 0, the run
+    # and fall take ~7.7 s, then he lies hidden for the rest of the hour-long clip) and his flames. Never matched by a
+    # city's name: only swapped in by the script (fall_of), until the capturer's next turn.
+    dict(key='MINAS_TIRITH_FALL', fall_of='MINAS_TIRITH', title='Minas Tirith (the fall of Denethor)',
+         dir='MinasTirith', gr2='MEC_LM_MinasTirith.gr2',
+         textures=['Generic_Grey_8.dds', 'MEC_LM_MinasTirith_DIFF.dds', 'MEC_LM_MinasTirith_SREF.dds'] +
+                  ['MEC_LM_MinasTirith_%d_%s.dds' % (k, t) for k in (2, 3, 4, 5, 6) for t in ('DIFF', 'SREF')] +
+                  ['MEC_LM_MinasTirith_Eye_DIFF.dds', 'MEC_LM_MinasTirith_Eye_SREF.dds'],
+         animation=('MEC_LM_MinasTirith_Fall.gr2', 'Idle'),
+         bones=['fxchest', 'fxhips', 'fxhead', 'fxarml', 'fxarmr', 'fxthil', 'fxthir', 'fxlegl', 'fxlegr'],
+         trigger=('FX_Triggers_MEC_LM_MinasTirith.ftsxml', 'MEC_LM_MinasTirith_Eye'),
+         scale=0.25, name_keys=[], aliases=[]),
     # Edoras v2 (tools/landmarks/models/edoras.py, 2026-11-25, after the user's film still edoras.jpg): a great crag
     # with a jointed sheer face and ledges over dry tussock slopes, ~100 weathered longhouses under heavy thatch on its
     # foot, the log wall with wall-walk, watchtowers and gatehouse, rail fences on the climbing road, a stone stair up a
@@ -402,6 +413,8 @@ TEST_LADDER = []
 # C stock citadel art (all drew); those rows were removed after the test.
 CONTROLS = []
 ANCHOR_CIV = 'CIVILIZATION_MEC_MORDOR'      # fallback: the first human player's capital
+# v5 test switch: founding a city with a fall variant (Minas Tirith) also plays the fall (a capture-free test).
+FALL_ON_FOUND = True
 # Fog of war off for human teams.
 REVEAL_MAP = True                           # True for render tests; False for a release
 
@@ -536,5 +549,8 @@ def lua_table():
             + 'g_AllCities = %s\n' % s(all_cities)
             + 'g_Ladder = { %s }\n' % ', '.join('"IMPROVEMENT_MEC_LM_%s"' % k for k in TEST_LADDER)
             + 'g_Controls = { %s }\n' % ', '.join('{ "%s", "IMPROVEMENT_MEC_LM_%s" }' % (c, k) for c, k in CONTROLS)
+            + 'g_FallOf = { %s }\n' % ', '.join('["%s"] = "%s"' % ('IMPROVEMENT_MEC_LM_' + r['fall_of'], improvement(r))
+                                                for r in IMPROVEMENTS if r.get('fall_of'))
+            + 'g_FallOnFound = %s\n' % ('true' if FALL_ON_FOUND else 'false')
             + 'g_AnchorCiv = %s\n' % s(ANCHOR_CIV)
             + 'g_RevealMap = %s' % ('true' if REVEAL_MAP else 'false'))

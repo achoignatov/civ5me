@@ -1433,3 +1433,50 @@ def samples(motion, k=4.0, fps=FPS):
         for f in FX:
             pos[f].append((fx_point(f, W, R) - mover) * k)
     return ts, {b: np.array(v) for b, v in Q.items()}, {b: np.array(v) for b, v in pos.items()}
+
+
+# --------------------------------------------------------------------------------------------- the ONE fall (v5)
+# 2026-11-30, the user: "the animation played only once when the city is captured ... starts with Denethor running on
+# top of the city and then falling". The capture swaps in the Fall variant of the landmark (a fresh model: its clip
+# starts at 0 with him at the Tree); its clip is ONCE_T long: the run and the fall, then he lies hidden deep under the
+# ground for the rest of the hour (the clip would only come round again after ONCE_T seconds on the same turn).
+ONCE_T = 3600.0
+ONCE_H = 1.0 / 50.0                      # knot spacing over the motion (his strides take 0.34 s)
+
+
+def once_end(motion):
+    """The end of the motion: he is deep under the ground (the loop's return to the Tree is not played)."""
+    return motion.t_gone
+
+
+def samples_once(motion, k=4.0, fps=FPS):
+    """(ts, quats, positions, knots U) for lmodel.write_idle_float: the run + fall sampled densely from 0 to
+    once_end, then the last pose held (a few samples out to ONCE_T pin the long span's controls)."""
+    t_end = once_end(motion)
+    ts_m = np.arange(0, int(t_end * fps) + 1) / fps
+    hold = np.array([t_end + 0.25, t_end + 0.5, t_end + 1.0, 60.0, 600.0, ONCE_T])
+    ts = np.concatenate([ts_m, hold])
+    Q = {b: [] for b in BODY}
+    pos = {'mover': [], 'hips': []}
+    pos.update({f: [] for f in FX})
+    last = None
+    for t in ts:
+        if t <= t_end - 1e-6:
+            P, L = motion.pose(t)
+        else:
+            if last is None:
+                last = motion.pose(t_end - 1e-6)
+            P, L = last
+        mover = P - REST['hips']
+        W, R = fk(mover, L)
+        for b in BODY:
+            Q[b].append(mat_quat(L[b]))
+        pos['mover'].append(mover * k)
+        pos['hips'].append(REST['hips'] * k)
+        for f in FX:
+            pos[f].append((fx_point(f, W, R) - mover) * k)
+    n_in = int(t_end / ONCE_H)
+    interior = list(ONCE_H * np.arange(1, n_in + 1)) + [t_end + 0.5]
+    import curvefit
+    U = curvefit.full_knots(interior, ONCE_T)
+    return ts, {b: np.array(v) for b, v in Q.items()}, {b: np.array(v) for b, v in pos.items()}, U

@@ -40,6 +40,7 @@ for y = 0, W - 1 do for x = 0, W - 1 do
   local pl = { x = x, y = y, imp = -1, city = nil }
   function pl:GetX() return self.x end
   function pl:GetY() return self.y end
+  function pl:GetPlotIndex() return self.y * W + self.x end
   function pl:IsWater() return self.x == 0 end
   function pl:IsMountain() return self.x == 6 and self.y == 5 end
   function pl:IsImpassable() return false end
@@ -188,14 +189,42 @@ def main():
     assert imp(2, 10) == ids['TREEBEARD'] and imp(4, 10) == other(4, 10), (imp(2, 10), imp(4, 10))
     assert g.Revealed == (144 if improvements.REVEAL_MAP else 0), g.Revealed
     # every other capital with a landmark gets its own (by name key, and by a typed alias)
-    for k, (x, y) in zip([r['key'] for r in improvements.IMPROVEMENTS if r['key'] not in ('MORIA', 'BARAD_DUR')],
+    falls = {r['fall_of']: r['key'] for r in improvements.IMPROVEMENTS if r.get('fall_of')}
+    for k, (x, y) in zip([r['key'] for r in improvements.IMPROVEMENTS if r['key'] not in ('MORIA', 'BARAD_DUR')
+                          and not r.get('fall_of')],
                          [(10, 1), (10, 4), (10, 7), (10, 10), (6, 10), (1, 6), (8, 5), (3, 4)]):
         row = next(r for r in improvements.IMPROVEMENTS if r['key'] == k)
+        want = ids[falls[k]] if (k in falls and improvements.FALL_ON_FOUND) else ids[k]   # the founding test
         lua.execute('Found(0, %d, %d, "%s")' % (x, y, row['name_keys'][0]))
-        assert imp(x, y) == ids[k], (k, imp(x, y))
+        assert imp(x, y) == want, (k, imp(x, y))
         if row['aliases']:
             lua.execute('Found(0, %d, %d, "%s")' % (x - 1, y, row['aliases'][0].upper()))
-            assert imp(x - 1, y) == ids[k], (k, 'alias', imp(x - 1, y))
+            assert imp(x - 1, y) == want, (k, 'alias', imp(x - 1, y))
+    # v5: Denethor's fall. Minas Tirith shows its FALL variant from a capture until the capturer's next turn, then
+    # the plain landmark; every capture (and re-capture) plays it again; other players' turns don't end it
+    plain, fall = ids['MINAS_TIRITH'], ids['MINAS_TIRITH_FALL']
+    mt = next(r for r in improvements.IMPROVEMENTS if r['key'] == 'MINAS_TIRITH')
+    lua.execute('Found(0, 11, 11, "%s")' % mt['name_keys'][0])
+    assert imp(11, 11) == (fall if improvements.FALL_ON_FOUND else plain), imp(11, 11)
+    lua.execute('Fire("PlayerDoTurn", 0)')
+    assert imp(11, 11) == plain, imp(11, 11)
+    lua.execute('Capture(Map.GetPlot(11, 11).city, 2)')
+    assert imp(11, 11) == fall, imp(11, 11)
+    lua.execute('Fire("SetPopulation", 11, 11, 3, 2)')
+    lua.execute('Fire("PlayerDoTurn", 0)')
+    lua.execute('Fire("PlayerDoTurn", 1)')
+    assert imp(11, 11) == fall, imp(11, 11)
+    lua.execute('Fire("PlayerDoTurn", 2)')
+    assert imp(11, 11) == plain, imp(11, 11)
+    lua.execute('Capture(Map.GetPlot(11, 11).city, 0)')
+    assert imp(11, 11) == fall, imp(11, 11)
+    n = g.SetCalls
+    lua.execute('Capture(Map.GetPlot(11, 11).city, 2)')      # re-captured on the same turn: a NEW fall model
+    assert imp(11, 11) == fall and g.SetCalls > n, (imp(11, 11), n, g.SetCalls)
+    lua.execute('Fire("PlayerDoTurn", 0)')
+    assert imp(11, 11) == fall                                  # player 2's capture: player 2's turn ends it
+    lua.execute('Fire("PlayerDoTurn", 2)')
+    assert imp(11, 11) == plain, imp(11, 11)
     print('\n'.join(out))
     print('OK: test_improvements (%d log lines, %d SetImprovementType calls)' % (len(out), g.SetCalls))
 

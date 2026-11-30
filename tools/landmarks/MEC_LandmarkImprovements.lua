@@ -32,6 +32,21 @@ for _, def in ipairs(g_LandmarkDefs) do
 		print("MEC_LMI: improvement " .. def.Improvement .. " missing from the database")
 	end
 end
+-- v5 (2026-11-30): a landmark with a FALL variant (Minas Tirith: Denethor's one run and fall) shows it from the
+-- moment its city is captured (a fresh model: its clip starts with him at the White Tree) until the capturer's next
+-- turn; then the plain landmark again. g_Falling[plot index] = the player whose next turn ends it. Set and cleared
+-- only from synchronised GameEvents, so every client shows the same improvement.
+local g_FallID = {}      -- plain improvement ID -> its fall variant's ID
+for plain, fall in pairs(g_FallOf or {}) do
+	if g_ID[plain] and g_ID[fall] then
+		g_FallID[g_ID[plain]] = g_ID[fall]
+		g_IsOurs[g_ID[fall]] = true
+	else
+		print("MEC_LMI: fall variant " .. tostring(fall) .. " of " .. tostring(plain) .. " missing from the database")
+	end
+end
+local g_Falling = {}
+
 local g_CivID
 local g_ByCiv = {}       -- civilization ID -> improvement ID (for that civilization's original capital)
 for row in GameInfo.Civilizations() do
@@ -89,6 +104,9 @@ local function SyncCity(city)
 	if not city then return end
 	local plot = city:Plot()
 	local want = LandmarkFor(city)
+	if want and g_Falling[plot:GetPlotIndex()] ~= nil and g_FallID[want] then
+		want = g_FallID[want]
+	end
 	if want then
 		SetPlot(plot, want, "city " .. tostring(city:GetNameKey()))
 	elseif g_IsOurs[plot:GetImprovementType()] then
@@ -151,10 +169,32 @@ local function SyncAt(x, y)
 	SyncControls()
 end
 
-GameEvents.PlayerCityFounded.Add(function(playerID, x, y) SyncAt(x, y) end)
-GameEvents.CityCaptureComplete.Add(function(oldOwner, isCapital, x, y, newOwner) SyncAt(x, y) end)
+-- Start a fall at a city plot (if its landmark has one): a NEW model even if the fall variant is already there.
+local function StartFall(x, y, playerID, why)
+	local plot = Map.GetPlot(x, y)
+	local city = plot and plot:GetPlotCity()
+	local want = city and LandmarkFor(city)
+	if not (want and g_FallID[want]) then return end
+	g_Falling[plot:GetPlotIndex()] = playerID
+	if plot:GetImprovementType() == g_FallID[want] then SetPlot(plot, -1, "restart fall") end
+	print("MEC_LMI: " .. why .. " at (" .. x .. "," .. y .. "): the fall plays until player " .. playerID .. "'s next turn")
+end
+
+GameEvents.PlayerCityFounded.Add(function(playerID, x, y)
+	if g_FallOnFound then StartFall(x, y, playerID, "TEST founding") end
+	SyncAt(x, y)
+end)
+GameEvents.CityCaptureComplete.Add(function(oldOwner, isCapital, x, y, newOwner)
+	StartFall(x, y, newOwner, "capture by player " .. newOwner)
+	SyncAt(x, y)
+end)
 GameEvents.SetPopulation.Add(function(x, y, oldPop, newPop) SyncAt(x, y) end)
-GameEvents.PlayerDoTurn.Add(function(playerID) SyncAll() end)
+GameEvents.PlayerDoTurn.Add(function(playerID)
+	for idx, who in pairs(g_Falling) do
+		if who == playerID then g_Falling[idx] = nil end
+	end
+	SyncAll()
+end)
 SyncAll()     -- loaded games, and cities that exist before this script runs
 print("MEC_LMI: active, " .. #g_LandmarkDefs .. " landmark(s)"
 	.. (g_AllCities and (", TEST: every city gets " .. g_AllCities) or ", matched by city name and by civilization's original capital")

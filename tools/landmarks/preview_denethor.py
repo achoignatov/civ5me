@@ -53,13 +53,20 @@ class Anim:
         for bn, t in self.tr.items():
             pc, oc = t['PositionCurve']['CurveData'], t['OrientationCurve']['CurveData']
             pn, on = pc.members[0].name, oc.members[0].name
-            if pn.endswith('D3K8uC8u'):
+            if pn.endswith('DaK32fC32f'):                # v5: free-knot float curves (the one fall)
+                U, C = curvefit.decode_float(pc.value)
+                P = curvefit.basis_matrix_u(ts, U) @ C
+            elif pn.endswith('D3K8uC8u'):
                 P = curvefit.PosTrack(pc.value).at(ts)
             elif pn.endswith('D3Constant32f'):
                 P = np.tile(pc.value['Controls'], (len(ts), 1))
             else:
                 P = np.zeros((len(ts), 3))
-            if on.endswith('D4nK16uC15u'):
+            if on.endswith('DaK32fC32f'):
+                U, C = curvefit.decode_float(oc.value)
+                Q = curvefit.basis_matrix_u(ts, U) @ C
+                Q = Q / np.linalg.norm(Q, axis=1, keepdims=True)
+            elif on.endswith('D4nK16uC15u'):
                 qt = curvefit.QuatTrack(oc.value)
                 Q = qt.at(qt.matrix(ts))
             else:
@@ -85,7 +92,7 @@ def main():
     tag = opt('--tag', 'den')
     times = list(np.arange(t0, t1, 1.0 / fps))
     meshes = read_meshes(os.path.join(OUT, NAME + '.gr2'))
-    anim = Anim(os.path.join(OUT, NAME + '_Idle.gr2'), NAME + '_Eye')
+    anim = Anim(os.path.join(OUT, NAME + '_' + opt('--idle', 'Fall') + '.gr2'), NAME + '_Eye')   # Fall / Rest
     LOC = anim.locals(times)
     skel = [(m, b) for m, b, me in meshes if m == NAME + '_Eye'][0][1]
     # world matrices of the skinned model's bones per frame
