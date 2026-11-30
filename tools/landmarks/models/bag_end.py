@@ -72,7 +72,13 @@ DOOR_R = 7.2
 DOOR_ZC = DOOR_R + 0.4
 WINDOWS = [(-15.0, 8.8, 3.9), (15.0, 8.8, 3.9), (-22.3, 7.9, 2.9), (22.3, 7.9, 2.9)]    # (l, centre z, radius)
 GATE_X = 7.5                       # the garden gate in the fence along the shore
-TREE = (0.0, 9.0)                  # the oak on the summit
+# v12d (the user: "two trees on top of the hill"): the approved oak moved as it is to the right (east) slope, a
+# sibling with a TALLER trunk on the left (west) slope, its limbs towards its neighbour held short, so the two crowns
+# stand side by side at different heights and never collide
+TREES = [dict(key='', pos=(19.0, 8.0), seed=1419, fork=24.0, away=None),          # right: the v12c oak, as it is
+         dict(key='2', pos=(-20.0, 11.0), seed=2077, fork=33.0, away=(1.0, 0.0))]  # left: taller trunk
+TREE = TREES[0]['pos']
+SHELF_R = 3.0                      # round each trunk the slope eases (55 %), blending out over 8 units
 CHIM = (12.5, 14.0, 9.0)           # the chimney: local (l, back), height above the turf
 TUFTS = 6800
 TUFTS2 = 4500                      # the second grass part (v12c)
@@ -152,6 +158,10 @@ def raw_h(x, y):
     """The hill without the cut of Bag End's front: the bell, held down to WALL_H at the front and climbing from
     there in a steep bank of turf (room above the house, and the front stays a hobbit-hole's height)."""
     z = bell_land(x, y)
+    for t_ in TREES:                   # a level root shelf round each oak (a knoll on the slope: the root plate)
+        r_ = math.hypot(x - t_['pos'][0], y - t_['pos'][1])
+        if r_ < SHELF_R + 10.0:
+            z = z + (bell_land(*t_['pos']) - z) * 0.5 * smooth((SHELF_R + 10.0 - r_) / 10.0)
     hd = BAG
     l, back = to_local(hd, x, y)
     lw = abs(l) - hd['W']
@@ -589,7 +599,6 @@ def grass_tufts(b, rng, n, prefix='grassS'):
     trunk or the chimney, nor where the hill meets the tiles around (the game's own grass takes over there)."""
     hd = BAG
     path = path_pts()
-    tx, ty = TREE
     cx, cy = to_world(hd, CHIM[0], CHIM[1])
     made = tries = 0
     while made < n and tries < n * 60:
@@ -601,7 +610,8 @@ def grass_tufts(b, rng, n, prefix='grassS'):
         l, back = to_local(hd, x, y)
         if abs(l) < hd['W'] + 1.0 and -3.0 < back - wall_y(l) < 2.6:
             continue                                               # the flower beds and the wall's foot
-        if seg_dist(x, y, path) < 1.6 or math.hypot(x - tx, y - ty) < 6.5 or math.hypot(x - cx, y - cy) < 3.4:
+        if seg_dist(x, y, path) < 1.6 or math.hypot(x - cx, y - cy) < 3.4 or \
+                any(math.hypot(x - t_['pos'][0], y - t_['pos'][1]) < 3.8 for t_ in TREES):   # grass beds the roots in
             continue
         if math.hypot(x - GATE_X, y - fence_y(GATE_X)) < 2.5:
             continue
@@ -646,49 +656,54 @@ class _Null:
         pass
 
 
-def build_wood(b):
+def _oak_of(tree, wb, lb, tb):
+    x, y = tree['pos']
+    oak(wb, lb, tb, random.Random(tree['seed']), x, y, raw_h(x, y), fork_h=tree['fork'], away=tree['away'])
+
+
+def build_wood(b, tree=None):
     b.normal_fn = normals
     b.tiny_px = 0
     b.ao_distance = 6.0
     bark_palette()
     # fissured bark at no vertex cost (Treebeard's relief bake)
     b.relief = dict(mats=['bark'], levels=2, scale=0.9, stretch=4.0, strength=0.45, emboss=0.9)
-    x, y = TREE
-    oak(b, _Null(), _Null(), random.Random(1419), x, y, raw_h(x, y))
+    _oak_of(tree or TREES[0], b, _Null(), _Null())
     check_shore(b, 'wood')
 
 
-def build_twigs(b):
+def build_twigs(b, tree=None):
     """v12c: the oak's FINE TWIGS (a fifth order, its own model: thin tubes double their vertices in the bake), seen
     through the gaps between the leaf masses."""
     b.normal_fn = normals
     b.tiny_px = 0
     b.ao_distance = 3.0
     bark_palette()
-    x, y = TREE
-    oak(_Null(), _Null(), b, random.Random(1419), x, y, raw_h(x, y))
+    _oak_of(tree or TREES[0], _Null(), _Null(), b)
     check_shore(b, 'twigs')
 
 
-def build_crown(b):
+def build_crown(b, tree=None):
     b.normal_fn = normals
     b.tiny_px = 0
     b.ao_distance = 4.0
     b.sprite_v = 0.75
     leaf_palette()
-    x, y = TREE
-    oak(_Null(), b, _Null(), random.Random(1419), x, y, raw_h(x, y))
+    _oak_of(tree or TREES[0], _Null(), b, _Null())
     check_shore(b, 'crown')
 
 
-def oak(wb, lb, tb, rng, x, y, z):
+def oak(wb, lb, tb, rng, x, y, z, fork_h=None, away=None):
     """The oak over Bag End (wood into wb, leaves into lb): a massive trunk of twisted strands flaring into buttress
     roots that grip the hilltop, rising bare to FORK_H, seven great limbs climbing and spreading (shorter and steeper
     towards the camera, so the crown does not hide the trunk), three more orders of gnarled branches; the foliage in
     LUMPY MASSES round the outer branches (each mass a cloud of small cut-out cards lit like its own outside: sunlit
     tops, shaded undersides, dark gaps between the masses), nothing hanging below the limbs."""
-    fork_h = FORK_H
-    axis = spline([(x, y, z - 1.0), (x + 0.5, y - 0.3, z + 0.3 * fork_h), (x - 0.45, y + 0.3, z + 0.62 * fork_h),
+    fork_h = fork_h or FORK_H
+    # on a slope: the trunk's foot starts under the lowest ground round it, so no buttress floats downhill
+    z0 = min(raw_h(x + 5.0 * math.cos(a_), y + 5.0 * math.sin(a_)) for a_ in [k_ * math.pi / 4 for k_ in range(8)])
+    z0 = min(z0, z)
+    axis = spline([(x, y, z0 - 1.0), (x + 0.5, y - 0.3, z + 0.3 * fork_h), (x - 0.45, y + 0.3, z + 0.62 * fork_h),
                    (x + 0.3, y + 0.2, z + fork_h)], 18)
     n_ax = len(axis)
     tube(wb, 'bark', axis, [(0.62 - 0.2 * i / (n_ax - 1)) * TW for i in range(n_ax)], n=14, tip=False)
@@ -699,8 +714,13 @@ def oak(wb, lb, tb, rng, x, y, z):
         for j, p in enumerate(axis):
             t = j / (n_ax - 1)
             th = th0 + 1.1 * t
-            ro = (0.5 * (1 - 0.25 * t) + 1.0 * max(0.0, 1 - t / 0.14) ** 2) * TW   # flaring into buttresses
-            pts.append((p[0] + math.cos(th) * ro, p[1] + math.sin(th) * ro, p[2] - 0.4 * max(0.0, 1 - t / 0.1)))
+            ro = (0.5 * (1 - 0.25 * t) + 0.6 * max(0.0, 1 - t / 0.14) ** 2) * TW   # flaring into buttresses
+            sx_, sy_ = p[0] + math.cos(th) * ro, p[1] + math.sin(th) * ro
+            sz_ = p[2] - 0.4 * max(0.0, 1 - t / 0.1)
+            if t < 0.2:                                                     # the buttresses follow the slope down
+                sz_ = sz_ + (raw_h(sx_, sy_) - 0.5 - sz_) * (1.0 - smooth(t / 0.2)) if p[2] > raw_h(sx_, sy_) - 0.5 \
+                    else sz_
+            pts.append((sx_, sy_, sz_))
             rad.append((0.25 * (1 - 0.2 * t) + 0.12 * max(0.0, 1 - t / 0.14)) * TW)
         tube(wb, 'bark', pts, rad, n=7, tip=False)
         strand_tops.append(Vector(pts[-1]))
@@ -709,11 +729,12 @@ def oak(wb, lb, tb, rng, x, y, z):
         pts = []
         for i in range(7):
             t = i / 6
-            rr = (0.8 + 2.2 * t) * TW
+            rr = (0.75 + 1.3 * t) * TW
             px_, py_ = x + math.cos(a + 0.2 * t) * rr, y + math.sin(a + 0.2 * t) * rr
-            pts.append((px_, py_, raw_h(px_, py_) + 0.3 * (1 - t) ** 2 * TW - 0.25 * t))   # sinking into the turf
+            pts.append((px_, py_, raw_h(px_, py_) + 0.12 * (1 - t) ** 2 * TW - 0.6 * t))    # sinking into the turf
         P = spline(pts, 12)
-        tube(wb, 'bark', P, [(0.42 * (1 - 0.8 * i / (len(P) - 1)) ** 1.3 + 0.03) * TW for i in range(len(P))], n=6)
+        tube(wb, 'bark', P, [(0.32 * (1 - 0.7 * i / (len(P) - 1)) ** 1.3 + 0.04) * TW for i in range(len(P))], n=6,
+             tip=False)                                                     # blunt ends, sunk in the turf
     CROWN.update(c=(x, y + 3.0, z + fork_h + 11.0), r=(22.0, 18.0, 13.0))
     masses = []
     SIDES = (9, 6, 5, 4)
@@ -774,7 +795,12 @@ def oak(wb, lb, tb, rng, x, y, z):
         pitch = math.radians(rng.uniform(40, 56) + 16 * south)
         d = Vector((math.cos(math.radians(yd)) * math.cos(pitch), math.sin(math.radians(yd)) * math.cos(pitch),
                     math.sin(pitch)))
-        branch(top, d, rng.uniform(16.0, 19.0) * (1.0 - 0.3 * south), 0.36 * TW * 1.2, 0)
+        Ln = rng.uniform(16.0, 19.0) * (1.0 - 0.3 * south)
+        if away is not None:                                                # held back towards the neighbour
+            toward = max(0.0, math.cos(math.radians(yd)) * away[0] + math.sin(math.radians(yd)) * away[1])
+            Ln *= 1.0 - 0.6 * toward
+            d = (d + Vector((0, 0, 0.6 * toward))).normalized()
+        branch(top, d, Ln, 0.36 * TW * 1.2, 0)
     cx, cy, cz = CROWN['c']
     rx, ry, rz = CROWN['r']
     ncard = 0
@@ -991,13 +1017,16 @@ def _still(t):
 GAZE = dict(fn=_still, T=LOOP, spans=60)
 EYE_C = (BAG['x'], BAG['y'], BAG['z'])
 
-EXTRA_STATICS = [('front', build_front, 2048), ('grass', build_grass, 2048), ('grass2', build_grass2, 2048),
-                 ('wood', build_wood, 2048), ('twigs', build_twigs, 2048), ('crown', build_crown, 2048)]
+EXTRA_STATICS = [('front', build_front, 2048), ('grass', build_grass, 2048), ('grass2', build_grass2, 2048)]
+for _t in TREES:                    # v12d: each oak = wood + fine twigs + crown, three models of its own
+    EXTRA_STATICS += [('wood' + _t['key'], lambda b, t=_t: build_wood(b, t), 2048),
+                      ('twigs' + _t['key'], lambda b, t=_t: build_twigs(b, t), 2048),
+                      ('crown' + _t['key'], lambda b, t=_t: build_crown(b, t), 2048)]
 
 PREVIEW = [((0, -190, 250), (0, 6, 34), 34),                                     # the game's view
            ((0, -95, 48), (0, -20, 14), 40),                                       # Bag End's front
            ((-120, -120, 100), (0, 0, 22), 38),                                    # from the south-west
-           ((0, -120, 150), (TREE[0], TREE[1], 82), 40),                           # the oak
-           ((-40, -70, 70), (TREE[0], TREE[1], 66), 40),                           # its trunk
+           ((0, -150, 150), (0, 9, 78), 40),                                       # the two oaks
+           ((-40, -70, 70), (0, 9, 60), 40),                                       # their trunks
            ((14, -52, 14), (0, -24, 8), 34)]                                       # the door
 PREVIEW_EYE = [((0, -60, 30), (0, -26, 2), 36)]

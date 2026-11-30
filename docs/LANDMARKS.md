@@ -591,6 +591,13 @@ are `TimedTrigger` files on bones listed in `BoneUsage` (as the stock gold mine 
   tufts, `grassS*`), grass2 (4,500, `grassT*`: six more kinds), wood, twigs (a fifth order of fine twigs, its own
   model), crown (5,297 cards in 367 masses) = 147k vertices in 8 models (the most for a landmark so far; Balrog v1's
   156k was the skinned part failing). If parts go missing in game, cut grass2/twigs first.
+  **v12d (the user: two oaks on top of the hill):** `TREES` = the approved oak moved as it is to the right slope
+  (19, 8) and a sibling (seed 2077) with a taller trunk (`fork` 33) on the left slope (-20, 11), its limbs towards the
+  neighbour held short (`away`); each oak = wood + twigs + crown models (`wood2`, `twigs2`, `crown2`): 11 models,
+  ~218k vertices (by far the most; if parts go missing in game, cut grass2 and the twigs models first). On the 1.4-1.6
+  slopes the hill eases by half round each trunk (`SHELF_R`), the roots are shorter, thinner and sunk in the turf,
+  the trunk's foot starts under the lowest ground round it, grass grows to 3.8 from the trunks. (Level shelves read as
+  steps; the trees nearer the summit made the crowns merge in the game's view.)
 
 ## 5. Making a model
 
