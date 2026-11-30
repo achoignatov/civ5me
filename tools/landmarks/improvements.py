@@ -428,12 +428,12 @@ FALL_ON_FOUND = False
 # v5 capture test: when an AI founds a city with a fall variant (Gondor: Minas Tirith), the first human player meets
 # and declares war on it and gets an army round the city: Musketmen on every free tile next to it, Artillery on every
 # free tile two away (MEC_LandmarkImprovements.lua). Off in a release.
-CAPTURE_TEST = True
+CAPTURE_TEST = False
 WARD = 'BUILDING_MEC_FALL_WARD'
 WARD_CLASS = 'BUILDINGCLASS_MEC_FALL_WARD'
 WARD_HP = 10000
 # Fog of war off for human teams.
-REVEAL_MAP = True                           # True for render tests; False for a release
+REVEAL_MAP = False                          # True for render tests; False for a release
 
 
 def improvement(row):
