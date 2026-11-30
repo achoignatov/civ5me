@@ -208,26 +208,22 @@ IMPROVEMENTS = [
          scale=0.25,
          name_keys=['TXT_KEY_CITY_NAME_MEC_ISENGARD'],
          aliases=['Isengard', 'Orthanc', 'Angrenost']),
-    # Bag End v4 (tools/landmarks/models/bag_end.py, 2026-11-25, after the user's screenshots/bag-end.webp): the tile
-    # is Bag End's garden at ground level, the white picket fence on it near the tile's edge (gate in the south-east);
-    # the big Hill (25 high, covering the tile's middle and the stock houses there) in tufts of grass, the great tree,
-    # the brick chimney; the arched stone front, the green round door (10.8 across), two round windows with a warm
-    # additive glow (MEC_BagEndGlow on bone fxglow); stepping stones, sunflowers; Bilbo and Gandalf (x3) sitting on the
-    # grass. Smoke: the chimney smokes (smoke0, CHIMNEY_SMOKE); the pipes puff (fxpuff, PIPE_PUFFS = MEC_BagEndPuffs,
-    # tools/landmarks/puffs.py): soft cloud cards that rise before each face, spread and thin away in 1.6 s, every
-    # 4.3-5.5 s, the two friends never together (24 s schedule). The landmark itself does not move. v8: the great
-    # tree (branches + ~600 cut-out leaf-cluster cards) and ~1,600 cut-out grass tufts: painted sprites with alpha,
-    # drawn like the stock Hanging Gardens' plants (BuildingShader, AlphaRef 128); figures as before. v9: candlelight
-    # flickers in the windows (fxflick, WINDOW_FLICKER = MEC_BagEndFlicker: puffs.py glow cards, width = light), the
-    # windows lie along the curved front (v10). v11: Gandalf in a long grey robe (no trousers), Bilbo and he in more
-    # detail (hands, faces, hair, clothes). Static
-    # part 29.8k vertices, skinned 29.3k; 2 x 2048 baked. 51 high (the tree).
+    # Bag End v12 (tools/landmarks/models/bag_end.py, 2026-11-30, a complete redesign after the user's
+    # screenshots/bag-end-old.png; v1-v11 with Bilbo and Gandalf smoking are in git history): a Gauss-bell HILL, 44
+    # high, spilling over the W, E, NW and NE tiles and melting into them, its southern edge 5.5 clear of the river
+    # along the southern tiles (the Hobbits' default start); Bag End cut into its foot right on the shore: the round
+    # green door (14.4 across) with the brass knob in the middle, four deep-set round windows with candlelight
+    # (MEC_BagEndGlow: one quad per window; MEC_BagEndFlicker), a curved stone front under a lip of turf, arches of
+    # dressed stones; the garden strip (stepping stones, a fence and gate along the shore, sunflowers, a bench); the
+    # OAK on the summit (to ~80); the brick chimney smoking (smoke0, CHIMNEY_SMOKE, unchanged). Main static + extra
+    # statics front / grass / tree (2048 each) + a still skinned part (fence, gate, bench) carrying the bones.
     dict(key='BAG_END', civ='CIVILIZATION_MEC_HOBBITS', title='Bag End', dir='BagEnd',
          gr2='MEC_LM_BagEnd.gr2',
-         textures=['Generic_Grey_8.dds', 'MEC_LM_BagEnd_DIFF.dds', 'MEC_LM_BagEnd_SREF.dds',
-                   'MEC_LM_BagEnd_Eye_DIFF.dds', 'MEC_LM_BagEnd_Eye_SREF.dds'],
+         textures=['Generic_Grey_8.dds', 'MEC_LM_BagEnd_DIFF.dds', 'MEC_LM_BagEnd_SREF.dds'] +
+                  ['MEC_LM_BagEnd_%d_%s.dds' % (k, t) for k in (2, 3, 4) for t in ('DIFF', 'SREF')] +
+                  ['MEC_LM_BagEnd_Eye_DIFF.dds', 'MEC_LM_BagEnd_Eye_SREF.dds'],
          animation=('MEC_LM_BagEnd_Idle.gr2', 'Idle'),
-         bones=['fxglow', 'smoke0', 'fxpuff', 'fxflick'],
+         bones=['fxglow', 'smoke0', 'fxflick'],
          trigger=('FX_Triggers_MEC_LM_BagEnd.ftsxml', 'MEC_LM_BagEnd_Eye'),
          scale=0.25,
          name_keys=['TXT_KEY_CITY_NAME_MEC_THE_SHIRE'],
@@ -324,9 +320,6 @@ VIS_EFFECTS = [
     # (BNW particle), its size a guess (tune after the in-game test)
     ('ART_DEF_VEFFECT_MEC_WINDOW_GLOW', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_WINDOW_GLOW'),
     ('ART_DEF_VEFFECT_MEC_CHIMNEY_SMOKE', 90.0, 2.4, 'ART_DEF_PEFFECT_DROMON_IDLE_SMOKE', None),
-    # Bag End: the puffs of Bilbo's and Gandalf's pipes: our animated model effect (tools/landmarks/puffs.py, soft
-    # cloud cards in file units, Scale 1.0). (v4's musket smoke "like ballistic missiles"; v5's ship smoke did not show.)
-    ('ART_DEF_VEFFECT_MEC_PIPE_PUFFS', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_PIPE_PUFFS'),
     # Bag End: candlelight flickering in its windows (puffs.py cards: width = light), file units
     ('ART_DEF_VEFFECT_MEC_WINDOW_FLICKER', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_WINDOW_FLICKER'),
     # Smaug's snore: one fume of smoke out of his snout as he breathes out (puffs.py cards, file units, Scale 1.0)
@@ -376,8 +369,8 @@ VIS_MODELS = [('ART_DEF_MEFFECT_MEC_EYE_BEAM', 'MEC_EyeBeam.fxsxml'),      # fil
               ('ART_DEF_MEFFECT_MEC_GATE_GLOW', 'MEC_EreborGlow.fxsxml'),  # file in vendor/landmarks/Erebor
               ('ART_DEF_MEFFECT_MEC_STAFF_GLOW', 'MEC_OrthancGlow.fxsxml'),  # file in vendor/landmarks/Orthanc
               ('ART_DEF_MEFFECT_MEC_WINDOW_GLOW', 'MEC_BagEndGlow.fxsxml'),  # file in vendor/landmarks/BagEnd
-              ('ART_DEF_MEFFECT_MEC_PIPE_PUFFS', 'MEC_BagEndPuffs.fxsxml'),  # file in vendor/landmarks/BagEnd
-              ('ART_DEF_MEFFECT_MEC_WINDOW_FLICKER', 'MEC_BagEndFlicker.fxsxml'),  # file in vendor/landmarks/BagEnd
+              # the candles' 24 s flicker: fScrollTime = its loop (it restarted every second with the default 1.0)
+              ('ART_DEF_MEFFECT_MEC_WINDOW_FLICKER', 'MEC_BagEndFlicker.fxsxml', 24.0),
               ('ART_DEF_MEFFECT_MEC_BALROG_GLOW', 'MEC_BalrogGlow.fxsxml'),        # files in vendor/landmarks/Balrog
               ('ART_DEF_MEFFECT_MEC_BALROG_CROWN', 'MEC_BalrogCrown.fxsxml', BALROG_FIRE_LOOP),
               ('ART_DEF_MEFFECT_MEC_BALROG_MANE', 'MEC_BalrogMane.fxsxml', BALROG_FIRE_LOOP),

@@ -72,8 +72,12 @@ def write(out_dir, name, quads, tex_args):
                                          'TextureCoordinates0'], [m.name for m in members]
     vb = bytearray()
     tris = []
-    for k, (x0, x1, z0, z1, y) in enumerate(quads):
-        for (x, z, u, v) in ((x0, z0, 0.0, 1.0), (x1, z0, 1.0, 1.0), (x1, z1, 1.0, 0.0), (x0, z1, 0.0, 0.0)):
+    for k, q in enumerate(quads):
+        # optional items 6-9: the part of the picture this quad shows (u0, u1, v at z0, v at z1; Bag End v12: one
+        # quad per window at its own depth along the curved front, all from one picture)
+        x0, x1, z0, z1, y = q[:5]
+        u0, u1, vb0, vt0 = q[5:9] if len(q) >= 9 else (0.0, 1.0, 1.0, 0.0)
+        for (x, z, u, v) in ((x0, z0, u0, vb0), (x1, z0, u1, vb0), (x1, z1, u1, vt0), (x0, z1, u0, vt0)):
             # every vertex fully on mesh bone binding 0 (Point01, at the origin, never moved)
             vb += struct.pack('<3f4B4B12f', x, y, z, 255, 0, 0, 0, 0, 0, 0, 0,
                               0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -1.0, u, v, 0.0)
@@ -81,7 +85,7 @@ def write(out_dir, name, quads, tex_args):
         tris += [(b, b + 1, b + 2), (b, b + 2, b + 3)]      # counter-clockwise seen from -Y
     vd['Vertices'] = gr2.Variant(members, bytes(vb))
     mesh['PrimaryTopology'].update(lmodel.topology(tris))
-    pts = [(x, y, z) for (x0, x1, z0, z1, y) in quads for x in (x0, x1) for z in (z0, z1)]
+    pts = [(x, q[4], z) for q in quads for x in q[0:2] for z in q[2:4]]
     lo, hi = lmodel.obb(pts)
     for bb in mesh['BoneBindings']:
         bb['OBBMin'], bb['OBBMax'] = ([0.0, 0.0, 0.0], [0.0, 0.0, 0.0])

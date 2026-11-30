@@ -152,9 +152,11 @@ ALL_LANDMARKS = [
     # units written x4 (scale 0.25); static part = the land, the stone fronts of the holes, the bridge; skinned part
     # (all on the still bone) = doors, windows, gardens, trees, hedges, the inn, the mill; effects: Bag End's warm
     # windows (WINDOW_GLOW), chimney smoke (CHIMNEY_SMOKE).
+    # v12 (2026-11-30): the Gauss-bell hill spills over the W, E, NW and NE tiles (+-64 east-west), never over the
+    # river to the south; the oak on the summit reaches ~80. preview_hex = the real tiles drawn in the preview.
     dict(key='BAG_END', title='Bag End', module='bag_end', model='MEC_LM_BagEnd', scale=0.25,
-         envelope=dict(hex_in=33.6, hex_out=33.6 / 0.8660254, max_height=64.0, min_z=-3.0, max_verts=31900,
-                       max_tris=48000),
+         envelope=dict(hex_in=70.0, hex_out=70.0 / 0.8660254, max_height=100.0, min_z=-3.0, max_verts=31900,
+                       max_tris=48000, preview_hex=33.6),
          name_keys=[], aliases=[], animated=True, enabled=False),
     # 2026-11-25: Treebeard with Merry and Pippin (models/treebeard.py), the landmark of the city-state of Entwood:
     # fits its own hex, about 104 high, in-game units written x4 (scale 0.25); static part = the forest floor, the
@@ -283,11 +285,9 @@ EFFECTS = {
                         file='MEC_BagEndGlow.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
     'CHIMNEY_SMOKE': dict(name='ART_DEF_VEFFECT_MEC_CHIMNEY_SMOKE', particle='ART_DEF_PEFFECT_DROMON_IDLE_SMOKE',
                           scale=1.0, rotation=(90.0, 0.0, 0.0)),
-    # Bag End: the puffs of Bilbo's and Gandalf's pipes, our animated model effect (puffs.py), drawn in file units
+    # Bag End: the candlelight flickering in its windows (puffs.py glow cards), drawn in file units
     'WINDOW_FLICKER': dict(name='ART_DEF_VEFFECT_MEC_WINDOW_FLICKER', model='ART_DEF_MEFFECT_MEC_WINDOW_FLICKER',
                            file='MEC_BagEndFlicker.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),   # Bag End's candles
-    'PIPE_PUFFS': dict(name='ART_DEF_VEFFECT_MEC_PIPE_PUFFS', model='ART_DEF_MEFFECT_MEC_PIPE_PUFFS',
-                       file='MEC_BagEndPuffs.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
     # Smaug's snore (2026-11-29, v13): one fume of smoke out of his snout as he breathes out (puffs.py cards, file units)
     # Minas Tirith v4: Denethor's flames (the game's shader fire on cards; bones follow his body, file units)
     'DEN_BLAZE': dict(name='ART_DEF_VEFFECT_MEC_DEN_BLAZE', model='ART_DEF_MEFFECT_MEC_DEN_BLAZE',

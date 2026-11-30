@@ -582,14 +582,18 @@ def build_one(lm, do_preview=True):
         # preview in world units, with the true city hexagon (and its neighbours) drawn on the ground
         hin, hout = blib.HEX_IN, blib.HEX_OUT
         pipeline.PREVIEW, pipeline.WORK = PREVIEW, WORK
-        blib.HEX_IN, blib.HEX_OUT = env['hex_in'], env['hex_out']
+        # the hex grid drawn in the preview: the real tiles when the envelope is wider than a tile (Bag End v12)
+        ph = env.get('preview_hex')
+        blib.HEX_IN, blib.HEX_OUT = (ph, ph / 0.8660254) if ph else (env['hex_in'], env['hex_out'])
         try:
             overlays = []
             if animated and glow_fx:        # the additive glow, at its bone, in in-game units
                 gpos = next(r[2] for r in mod.rig() if r[3] in GLOW_KEYS)
-                for (x0, x1, z0, z1, y) in glow_fx['quads']:
+                for q in glow_fx['quads']:
+                    x0, x1, z0, z1, y = q[:5]
+                    u0, u1, vb0, vt0 = q[5:9] if len(q) >= 9 else (0.0, 1.0, 1.0, 0.0)
                     P = [(gpos[0] + x / k, gpos[1] + y / k, gpos[2] + z / k) for x, z in ((x0, z0), (x1, z0), (x1, z1), (x0, z1))]
-                    overlays.append((P, [(0, 1, 2, 3)], [(0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0)],
+                    overlays.append((P, [(0, 1, 2, 3)], [(u0, vb0), (u1, vb0), (u1, vt0), (u0, vt0)],
                                      dds.decode_dxt3(os.path.join(OUT, glow_fx['name'] + '_DIFF.dds'))))
             if animated and hasattr(mod, 'preview_overlays'):   # e.g. Bag End's puffs, frozen mid-puff
                 overlays += mod.preview_overlays(OUT)
