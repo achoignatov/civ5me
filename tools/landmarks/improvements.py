@@ -96,6 +96,26 @@ IMPROVEMENTS = [
          scale=0.25,
          name_keys=['TXT_KEY_CITY_NAME_MEC_CARN_DUN'],
          aliases=['Carn Dum', 'Carn Dûm', 'Carn-dum', 'Carn Dun']),
+    # Rivendell (tools/landmarks/models/rivendell.py, 2026-12-02), the High Elves' capital, fitting its own hex, after
+    # Tolkien (the hidden valley at the gorge of the Bruinen, the Last Homely House, the narrow stone bridge, the
+    # zig-zag path, the terraces above the loud-flowing river, autumn) and screenshots/rivendell1.jpg / rivendell2.jpg:
+    # THE GREAT ROCK carrying the house, the valley wall behind it with ribbon falls and pines; the stream crossing the
+    # rock under the arcade bridge of lattice arches and pouring over the lip in two falls, a third from under the east
+    # house; the Last Homely House (gallery over the cliff on arched piers), the Hall of Fire, the glass-roofed west
+    # house, the east house, the library, the belvedere, the leaf-spired tower, the Council's pavilion; autumn woods.
+    # Effects: every window's warm light and the lanterns (still glows); the falls, the river and the stream as
+    # shader-scrolled water; spray at the falls' feet; mist in the gorge. Nothing moves in the model itself.
+    dict(key='RIVENDELL', civ='CIVILIZATION_MEC_HIGH_ELVES', title='Rivendell', dir='Rivendell',
+         gr2='MEC_LM_Rivendell.gr2',
+         textures=['Generic_Grey_8.dds', 'MEC_LM_Rivendell_DIFF.dds', 'MEC_LM_Rivendell_SREF.dds'] +
+                  ['MEC_LM_Rivendell_%d_%s.dds' % (k, t) for k in (2, 3, 4, 5, 6) for t in ('DIFF', 'SREF')] +
+                  ['MEC_LM_Rivendell_Eye_DIFF.dds', 'MEC_LM_Rivendell_Eye_SREF.dds'],
+         animation=('MEC_LM_Rivendell_Idle.gr2', 'Idle'),
+         bones=['fxglow', 'fxlamp', 'fxfall', 'fxriver', 'fxspray', 'fxmist'],
+         trigger=('FX_Triggers_MEC_LM_Rivendell.ftsxml', 'MEC_LM_Rivendell_Eye'),
+         scale=0.25,
+         name_keys=['TXT_KEY_CITY_NAME_MEC_RIVENDELL', 'TXT_KEY_CITY_NAME_MEC_IMLADRIS'],
+         aliases=['Rivendell', 'Imladris', 'Karningul', 'Last Homely House']),
     # Minas Morgul (tools/landmarks/models/minas_morgul.py, 2026-11-26), the Witch-king's city, a MORDOR city matched by
     # its name (not the civ's capital: that is Barad-dur), fitting its own hex: after The Two Towers IV.8 and the film
     # (screenshots/minas-morgul1.webp, minas-morgul2.webp). A shelf of rock on the knees of the mountains; three tiers
@@ -351,6 +371,13 @@ VIS_EFFECTS = [
     ('ART_DEF_VEFFECT_MEC_CARN_CLOUD', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_CARN_CLOUD'),
     ('ART_DEF_VEFFECT_MEC_CARN_HALO', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_CARN_HALO'),
     ('ART_DEF_VEFFECT_MEC_CARN_FOG', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_CARN_FOG'),
+    # Rivendell: model effects in file units (Scale 1.0)
+    ('ART_DEF_VEFFECT_MEC_RIV_GLOW', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_RIV_GLOW'),
+    ('ART_DEF_VEFFECT_MEC_RIV_LAMPS', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_RIV_LAMPS'),
+    ('ART_DEF_VEFFECT_MEC_RIV_FALLS', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_RIV_FALLS'),
+    ('ART_DEF_VEFFECT_MEC_RIV_RIVER', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_RIV_RIVER'),
+    ('ART_DEF_VEFFECT_MEC_RIV_SPRAY', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_RIV_SPRAY'),
+    ('ART_DEF_VEFFECT_MEC_RIV_MIST', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_RIV_MIST'),
     # Minas Morgul: all model effects in file units (Scale 1.0)
     ('ART_DEF_VEFFECT_MEC_MORGUL_GLOW', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_MORGUL_GLOW'),
     ('ART_DEF_VEFFECT_MEC_MORGUL_BEAM', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_MORGUL_BEAM'),
@@ -398,6 +425,14 @@ VIS_MODELS = [('ART_DEF_MEFFECT_MEC_EYE_BEAM', 'MEC_EyeBeam.fxsxml'),      # fil
               ('ART_DEF_MEFFECT_MEC_CARN_CROWN', 'MEC_CarnDumCrown.fxsxml', BALROG_FIRE_LOOP),
               ('ART_DEF_MEFFECT_MEC_CARN_CLOUD', 'MEC_CarnDumCloud.fxsxml', BALROG_FIRE_LOOP),
               ('ART_DEF_MEFFECT_MEC_CARN_FOG', 'MEC_CarnDumFog.fxsxml', BALROG_FIRE_LOOP),
+              # Rivendell (files in vendor/landmarks/Rivendell): the glows are still; the water, spray and mist scroll
+              # in the shader and get the long loop (never a visible restart)
+              ('ART_DEF_MEFFECT_MEC_RIV_GLOW', 'MEC_RivGlow.fxsxml'),
+              ('ART_DEF_MEFFECT_MEC_RIV_LAMPS', 'MEC_RivLamps.fxsxml'),
+              ('ART_DEF_MEFFECT_MEC_RIV_FALLS', 'MEC_RivFalls.fxsxml', BALROG_FIRE_LOOP),
+              ('ART_DEF_MEFFECT_MEC_RIV_RIVER', 'MEC_RivRiver.fxsxml', BALROG_FIRE_LOOP),
+              ('ART_DEF_MEFFECT_MEC_RIV_SPRAY', 'MEC_RivSpray.fxsxml', BALROG_FIRE_LOOP),
+              ('ART_DEF_MEFFECT_MEC_RIV_MIST', 'MEC_RivMist.fxsxml', BALROG_FIRE_LOOP),
               # Smaug's snore: fired at each breath out for 9.9 s; fScrollTime 10 = longer than that (it never
               # restarts itself: each breath's trigger starts it afresh; v11 proved this in step in game)
               ('ART_DEF_MEFFECT_MEC_SMAUG_FUME', 'MEC_SmaugFume.fxsxml', SMAUG_LOOP),

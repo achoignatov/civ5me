@@ -195,6 +195,12 @@ ALL_LANDMARKS = [
          envelope=dict(hex_in=33.6, hex_out=33.6 / 0.8660254, max_height=142.0, min_z=-5.0, max_verts=31900,
                        max_tris=48000),
          name_keys=[], aliases=[], animated=True, enabled=False),
+    # 2026-12-02: Rivendell (models/rivendell.py), the High Elves' capital: the great rock with the Last Homely House,
+    # the arcade bridge over the falls, the leaf-spired tower, the valley wall with its ribbon falls, the Bruinen.
+    dict(key='RIVENDELL', title='Rivendell', module='rivendell', model='MEC_LM_Rivendell', scale=0.25,
+         envelope=dict(hex_in=33.6, hex_out=33.6 / 0.8660254, max_height=100.0, min_z=-5.0, max_verts=31900,
+                       max_tris=48000),
+         name_keys=[], aliases=[], animated=True, enabled=False),
     # 2026-11-24 ~21:30 ROOT-CAUSE PROBE "invisible outriggers" (docs/CITY_MODELS.md §18). Prebuilt files in
     # build/landmarks/out (no Blender): Tall + Wide from step 7, Outrig from tools/landmarks/outrig_probe.py.
     # Order = TEST_HASH group 0/1/2. Remove these rows (or size_test) after the test.
@@ -356,6 +362,20 @@ EFFECTS = {
                      file='MEC_CarnDumFog.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
     'CARN_HALO': dict(name='ART_DEF_VEFFECT_MEC_CARN_HALO', model='ART_DEF_MEFFECT_MEC_CARN_HALO',
                      file='MEC_CarnDumHalo.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
+    # Rivendell: the windows' light and the lanterns (glow.py), the falls and the river (shader-scrolled water), the
+    # spray at the falls' feet, the mist in the gorge
+    'RIV_GLOW': dict(name='ART_DEF_VEFFECT_MEC_RIV_GLOW', model='ART_DEF_MEFFECT_MEC_RIV_GLOW',
+                        file='MEC_RivGlow.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
+    'RIV_LAMPS': dict(name='ART_DEF_VEFFECT_MEC_RIV_LAMPS', model='ART_DEF_MEFFECT_MEC_RIV_LAMPS',
+                         file='MEC_RivLamps.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
+    'RIV_FALLS': dict(name='ART_DEF_VEFFECT_MEC_RIV_FALLS', model='ART_DEF_MEFFECT_MEC_RIV_FALLS',
+                         file='MEC_RivFalls.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
+    'RIV_RIVER': dict(name='ART_DEF_VEFFECT_MEC_RIV_RIVER', model='ART_DEF_MEFFECT_MEC_RIV_RIVER',
+                         file='MEC_RivRiver.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
+    'RIV_SPRAY': dict(name='ART_DEF_VEFFECT_MEC_RIV_SPRAY', model='ART_DEF_MEFFECT_MEC_RIV_SPRAY',
+                         file='MEC_RivSpray.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
+    'RIV_MIST': dict(name='ART_DEF_VEFFECT_MEC_RIV_MIST', model='ART_DEF_MEFFECT_MEC_RIV_MIST',
+                        file='MEC_RivMist.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
     'BRAZIER': dict(name='ART_DEF_VEFFECT_MEC_BRAZIER', particle='ART_DEF_PEFFECT_GREAT_LIGHTHOUSE_FIRE',
                     scale=0.35, rotation=(90.0, 0.0, 0.0)),
     'EYE_BEAM': dict(name='ART_DEF_VEFFECT_MEC_EYE_BEAM', model='ART_DEF_MEFFECT_MEC_EYE_BEAM',

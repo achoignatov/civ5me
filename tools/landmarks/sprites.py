@@ -611,3 +611,233 @@ def meadow_tuft(seed, px=512, kind='meadow', light=0.0, n=None):
                 disc(x - 2 * s, y - 2 * s, 3.4 * s, (1.0, 0.96, 0.55))      # the glossy shine of a buttercup
                 disc(x, y + 1.5 * s, 2.2 * s, (0.75, 0.55, 0.05))
     return np.clip(np.rint(img * 255), 0, 255).astype(np.uint8)
+
+
+# ------------------------------------------------------------------------------------------- Rivendell (2026-12-02)
+def _disc(img, x, y, r, col, sx=1.0, sy=1.0):
+    """A soft elliptic dot (radius r, stretched sx/sy) of colour col at (x, y)."""
+    g = int(r * max(sx, sy)) + 2
+    yy, xx = np.mgrid[-g:g + 1, -g:g + 1].astype(np.float32)
+    d = np.hypot((xx - (x - int(x))) / sx, (yy - (y - int(y))) / sy)
+    cov = np.clip(r - d + 0.5, 0, 1)
+    _over(img, np.clip(np.asarray(col, np.float32), 0, 1), cov, int(x) - g, int(y) - g)
+
+
+def pine(seed, px=512, dark=(0.04, 0.08, 0.06), lit=(0.17, 0.26, 0.15), slim=1.0, light=0.0, rust=0.0):
+    """A whole conifer of the valley's slopes (a Norway spruce / silver fir as in both Rivendell references), seen
+    from the side: the straight stem, tiers of branches drooping and turning up at their tips, dense needle sprays
+    painted as thousands of short strokes, dark inside, lit on the sun's side (upper left) and along the tier tops;
+    the crown a narrow spire (slim < 1 narrower), the tip a single leader. rust: a few dry brown sprays."""
+    rng = np.random.default_rng(seed)
+    img = np.zeros((px, px, 4), np.float32)
+    s = px / 512.0
+    dark, lit = np.array(dark, np.float32), np.array(lit, np.float32)
+    top, bot = 0.02 * px, 0.97 * px
+    cx = 0.5 * px
+    halfw = 0.30 * px * slim
+    stem = np.array((0.24, 0.18, 0.13), np.float32)
+    for y in np.arange(top + 0.06 * px, bot, 1.0):                       # the stem (shows between the tiers)
+        t = (y - top) / (bot - top)
+        _disc(img, cx + rng.normal(0, 0.2), y, (1.0 + 3.4 * t) * s, stem * (0.8 + 0.3 * rng.uniform()))
+    strokes = []
+    nt = int(rng.integers(26, 34))
+    for i in range(nt):                                                   # tiers from the top down, overlapping
+        t = (i + rng.uniform(0.0, 0.8)) / nt
+        y0 = top + (bot - top) * (0.03 + 0.93 * t)
+        L = halfw * (0.10 + 0.90 * t ** 0.8) * rng.uniform(0.75, 1.15)
+        for side in (-1, 1):
+            if rng.uniform() < 0.05 and t > 0.3:
+                continue                                                  # a gap: the stem shows
+            Lb = L * rng.uniform(0.75, 1.15)
+            droop = rng.uniform(0.12, 0.38)
+            n = int(Lb / (1.2 * s)) + 4
+            thick0 = (0.10 + 0.07 * t) * px
+            for j in range(n):
+                u = j / (n - 1)
+                x = cx + side * Lb * u
+                y = y0 + Lb * (droop * u * u - 0.25 * u ** 4) + Lb * 0.05 * math.sin(u * 5 + i)
+                # the needle spray hangs from the branch: a ragged band below it, thinning to the tip
+                thick = thick0 * (0.85 * (1 - u) ** 0.7 + 0.25) * rng.uniform(0.7, 1.2)
+                for _ in range(int(3 + 6 * (1 - u))):
+                    dy = rng.uniform(-0.3, 1.0) * thick
+                    xx = x + rng.normal(0, 3.0 * s) - side * abs(rng.normal(0, 4.0 * s)) * (dy / thick)
+                    f = max(0.0, dy) / thick                      # 0 = the lit top of the spray .. 1 = its shaded skirt
+                    lightness = (0.12 + 0.95 * (1 - f) ** 1.6 + 0.18 * (side < 0) + 0.15 * u
+                                 + rng.normal(0, 0.08) + light)
+                    strokes.append((-i, xx, y + dy, lightness, side))
+    rng.shuffle(strokes)
+    strokes.sort(key=lambda q: (q[0], q[3]))       # lower tiers first (the tier above hangs over them), dark first
+    for (_, x, y, lv, side) in strokes:
+        lv = float(np.clip(lv, 0.15, 1.3))
+        col = dark + (lit - dark) * min(1.0, lv)
+        col = _hsv(col, rng.normal(0, 0.012), rng.normal(0, 0.05), rng.normal(0, 0.02))
+        if rust > 0 and rng.uniform() < rust:
+            col = np.array((0.36, 0.22, 0.11), np.float32) * (0.7 + 0.5 * lv)
+        r = rng.uniform(1.0, 1.7) * s
+        _disc(img, x, y, r, col * (0.8 + 0.35 * min(1.0, lv)), sx=rng.uniform(2.2, 3.4), sy=0.7)
+    for y in np.arange(top, top + 0.07 * px, 1.0):                         # the leader
+        _disc(img, cx, y, 1.2 * s, lit * 0.9)
+    return np.clip(np.rint(img * 255), 0, 255).astype(np.uint8)
+
+
+AUTUMN_WARM = [np.array(c, np.float32) for c in ((0.86, 0.62, 0.16), (0.82, 0.46, 0.11), (0.66, 0.27, 0.09),
+                                                  (0.90, 0.74, 0.27), (0.52, 0.48, 0.17), (0.74, 0.36, 0.12))]
+#               gold, amber, rust, pale yellow, lingering olive, copper (beech, maple, birch of the valley in autumn)
+
+
+def autumn_spray(seed, px=512, light=0.0, mix=(0.3, 0.25, 0.12, 0.18, 0.08, 0.07), n_scale=1.0,
+                 bark=(0.27, 0.22, 0.17)):
+    """A shoot of a broad-leaved tree of Rivendell in autumn (Frodo wakes there in late October): a forking twig from
+    the bottom middle with oval, pointed beech-like leaves in gold, amber, rust and pale yellow (weights `mix` over
+    AUTUMN_WARM), back leaves darker, front ones lighter; painted like oak_spray."""
+    rng = np.random.default_rng(seed)
+    img = np.zeros((px, px, 4), np.float32)
+    s = px / 512.0
+    ends, twigs = [], []
+    w = np.array(mix, np.float64)
+    w /= w.sum()
+
+    def shoot(x, y, a, L, r, depth):
+        pts = [(x, y)]
+        for _ in range(6):
+            a += rng.normal(0, 0.14)
+            x, y = x + math.sin(a) * L / 6, y - math.cos(a) * L / 6
+            pts.append((x, y))
+        twigs.append((pts, r))
+        if depth < 2:
+            for k in range(int(rng.integers(3, 5))):
+                j = int(rng.integers(1, 6))
+                sd = -1 if k % 2 else 1
+                shoot(pts[j][0], pts[j][1], a + sd * rng.uniform(0.5, 1.2), L * rng.uniform(0.5, 0.72), r * 0.6,
+                      depth + 1)
+        for j in range(1, 7):
+            ends.append((pts[j][0], pts[j][1], a + rng.choice((-1, 1)) * rng.uniform(0.6, 1.3)))
+        ends.append((x, y, a))
+    shoot(0.5 * px + rng.normal(0, 10 * s), 0.99 * px, rng.normal(0, 0.15), 0.42 * px, 3.2, 0)
+    leaves = []
+    # each shoot's leaves share a colour family (a branch turns together), with leaf-to-leaf variation
+    fam = {}
+    for (x, y, a) in ends:
+        key = (int(x // (60 * s)), int(y // (60 * s)))
+        if key not in fam:
+            fam[key] = int(rng.choice(len(AUTUMN_WARM), p=w))
+        for k in range(int(rng.integers(2, 4) * n_scale)):
+            la = a + rng.normal(0, 0.5)
+            L = rng.uniform(30, 52) * s
+            leaves.append((x, y, la, L, L * rng.uniform(0.5, 0.62), rng.uniform(), fam[key]))
+    leaves.sort(key=lambda q: q[5])
+    for (x, y, la, L, W, depth, c_i) in leaves:
+        sh = 0.62 + 0.52 * depth + light + 0.14 * (1 - y / px)
+        base = AUTUMN_WARM[c_i] if rng.uniform() < 0.8 else AUTUMN_WARM[int(rng.choice(len(AUTUMN_WARM), p=w))]
+        c = _hsv(base, rng.normal(0, 0.012), rng.normal(0, 0.06), rng.normal(0, 0.05))
+        col = np.clip(c * sh, 0, 1)
+        _leaf(img, x, y, la - math.pi / 2, L, W, col, np.clip(col * 0.8, 0, 1), s)
+    for pts, r in twigs:
+        _twig_line(img, pts, r, max(0.8, r * 0.45), bark, s)
+    return np.clip(np.rint(img * 255), 0, 255).astype(np.uint8)
+
+
+def _stroke(img, pts, r, col, s):
+    """A line through pts (pixels) of radius r*s, anti-aliased."""
+    for i in range(len(pts) - 1):
+        (x0, y0), (x1, y1) = pts[i], pts[i + 1]
+        L = int(math.hypot(x1 - x0, y1 - y0) * 1.5) + 1
+        for t in np.linspace(0, 1, max(2, L)):
+            _disc(img, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, r * s, col)
+
+
+def _ivory(v):
+    """The pale, warm stone / white-painted wood of Rivendell's ornament, at lightness v."""
+    return np.clip(np.array((0.93, 0.88, 0.76), np.float32) * v, 0, 1)
+
+
+def elf_railing(seed=0, px=512, stretch=1.8):
+    """One bay of an elven balustrade (the films' Art Nouveau railings): a moulded top rail and a plinth rail, posts
+    at both ends and between two bays, each bay filled by a pointed arch of thin curved bars springing from the posts,
+    a leaf-shaped tracery inside, and slim balusters. Painted to be STRETCHED `stretch` times wider on its card
+    (cards are ~1.8 x 1 units), so shapes are drawn narrower; shade: lit top edges, shaded undersides."""
+    img = np.zeros((px, px, 4), np.float32)
+    s = px / 512.0
+    k = 1.0 / stretch
+
+    def X(u):                     # u in card units across (0..stretch) -> pixels
+        return u * k * px
+    H = px
+    # rails
+    for (y0, y1, v) in ((0.0, 0.10, 1.05), (0.10, 0.13, 0.75), (0.90, 1.0, 0.85)):
+        yy = slice(int(y0 * H), int(y1 * H))
+        img[yy, :, :3] = _ivory(v)
+        img[yy, :, 3] = 1.0
+    for x in (0.0, stretch / 2, stretch):                                 # posts
+        xx = X(x)
+        for y in np.arange(0.1 * H, 0.9 * H, 1.0):
+            _disc(img, min(px - 4, max(3, xx)), y, 5.5, _ivory(0.92 if x < stretch else 0.8), sx=1.0, sy=1.0)
+    for b in range(2):
+        x0, x1 = b * stretch / 2, (b + 1) * stretch / 2
+        xm = (x0 + x1) / 2
+        hw = (x1 - x0) / 2
+        # the pointed arch of two curved bars
+        for sgn in (-1, 1):
+            pts = []
+            for i in range(25):
+                t = i / 24
+                u = xm + sgn * hw * (1 - t) ** 0.6 * 0.92
+                v = 0.88 - 0.68 * math.sin(t * math.pi / 2) ** 0.9
+                pts.append((X(u), v * H))
+            _stroke(img, pts, 2.6, _ivory(0.95), s)
+        # tracery: a leaf (vesica) under the arch's point, and a ring
+        for sgn in (-1, 1):
+            pts = [(X(xm + sgn * hw * 0.32 * math.sin(math.pi * i / 16)), (0.28 + 0.42 * i / 16) * H)
+                   for i in range(17)]
+            _stroke(img, pts, 2.0, _ivory(0.85), s)
+        cxp, cyp, rr = X(xm), 0.76 * H, 0.06 * H
+        _stroke(img, [(cxp + rr * math.cos(2 * math.pi * i / 24), cyp + rr * math.sin(2 * math.pi * i / 24))
+                      for i in range(25)], 1.8, _ivory(0.85), s)
+        for u in (x0 + hw * 0.35, x1 - hw * 0.35):                       # slim balusters at the arch's flanks
+            _stroke(img, [(X(u), 0.55 * H), (X(u), 0.9 * H)], 1.6, _ivory(0.8), s)
+    return np.clip(np.rint(img * 255), 0, 255).astype(np.uint8)
+
+
+def elf_lattice(seed=0, px=512, glow=False):
+    """The open tracery that fills the films' arches (the Rivendell arcade, the pavilion's bays): a round-headed
+    frame, three slender mullions that branch at the top into interlacing curves (like tree limbs), a ring of leaves
+    round a roundel, and fine diagonal glazing bars between. glow: the panes faintly lit (unused for now)."""
+    rng = np.random.default_rng(seed)
+    img = np.zeros((px, px, 4), np.float32)
+    s = px / 512.0
+    W = px
+    cx = W / 2
+    spring = 0.42 * W                       # where the round head starts (from the top)
+    R = 0.47 * W
+
+    def head(t):                           # the frame's outline: t in 0..1 left foot -> over the top -> right foot
+        if t < 0.25:
+            return (cx - R, W * 0.99 - (W * 0.99 - spring) * (t / 0.25))
+        if t > 0.75:
+            return (cx + R, spring + (W * 0.99 - spring) * ((t - 0.75) / 0.25))
+        a = math.pi * (1 - (t - 0.25) / 0.5)
+        return (cx + R * math.cos(a), spring - R * math.sin(a) * 0.82)
+    _stroke(img, [head(i / 120) for i in range(121)], 7.0, _ivory(1.0), s)
+    for m in (-1, 0, 1):                                                  # mullions branching into curves
+        x0 = cx + m * R * 0.5
+        _stroke(img, [(x0, W * 0.99), (x0, spring + 0.05 * W)], 3.4, _ivory(0.92), s)
+        for sgn in (-1, 1):
+            pts = []
+            for i in range(30):
+                t = i / 29
+                pts.append((x0 + sgn * R * 0.5 * math.sin(t * math.pi / 2) * 1.02,
+                            spring + 0.05 * W - (spring - 0.07 * W) * math.sin(t * math.pi / 2) ** 0.8 * 0.9))
+            _stroke(img, pts, 2.2, _ivory(0.88), s)
+    rr = 0.13 * W                                                         # the roundel with a ring of leaves
+    cy = spring - 0.12 * W
+    _stroke(img, [(cx + rr * math.cos(2 * math.pi * i / 40), cy + rr * math.sin(2 * math.pi * i / 40))
+                  for i in range(41)], 2.6, _ivory(0.95), s)
+    for i in range(8):
+        a = 2 * math.pi * i / 8
+        pts = [(cx + (rr * 0.25 + rr * 0.7 * t) * math.cos(a + 0.35 * math.sin(math.pi * t)),
+                cy + (rr * 0.25 + rr * 0.7 * t) * math.sin(a + 0.35 * math.sin(math.pi * t))) for t in np.linspace(0, 1, 10)]
+        _stroke(img, pts, 1.7, _ivory(0.85), s)
+    for y in np.arange(spring + 0.08 * W, W * 0.98, 0.13 * W):           # a transom bar or two
+        _stroke(img, [(cx - R, y), (cx + R, y)], 1.4, _ivory(0.8), s)
+    del rng
+    return np.clip(np.rint(img * 255), 0, 255).astype(np.uint8)

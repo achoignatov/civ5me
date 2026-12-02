@@ -1,0 +1,15 @@
+<Asset>
+  <Mesh file="MEC_RivSpray.gr2" source="Max" />
+  <Texture file="FX_Fire_Pit_Fire_alpha_02.dds" source="Max" />
+  <Texture file="MEC_RivSpray_Ember.dds" source="Max" />
+  <Texture file="MEC_RivSpray_EmberUV.dds" source="Max" />
+  <Texture file="MEC_RivSpray_FireB0.dds" source="Max" />
+  <Texture file="MEC_RivSpray_FireB1.dds" source="Max" />
+  <Texture file="MEC_RivSpray_FireB2.dds" source="Max" />
+  <Texture file="MEC_RivSpray_FireB3.dds" source="Max" />
+  <Texture file="MEC_RivSpray_FireM0.dds" source="Max" />
+  <Texture file="MEC_RivSpray_FireM1.dds" source="Max" />
+  <Texture file="MEC_RivSpray_FireM2.dds" source="Max" />
+  <Texture file="MEC_RivSpray_FireM3.dds" source="Max" />
+  <Texture file="MEC_RivSpray_FireUV.dds" source="Max" />
+</Asset>
