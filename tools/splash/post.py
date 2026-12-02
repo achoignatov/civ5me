@@ -18,7 +18,8 @@ HAZE_GAIN = 0.55
 RAY_THRESH = 1.2
 RAY_GAIN = 0.6
 EXPOSURE = 1.0
-for _k in ('HAZE_GAIN', 'RAY_THRESH', 'RAY_GAIN', 'EXPOSURE'):
+RAY_TOP = 1.0          # ray sources only in rows above this fraction of the height (elves: not the river)
+for _k in ('HAZE_GAIN', 'RAY_THRESH', 'RAY_GAIN', 'EXPOSURE', 'RAY_TOP'):
     if '--' + _k.lower() in ARGS:
         globals()[_k] = float(ARGS[ARGS.index('--' + _k.lower()) + 1])
 DDS = ARGS[ARGS.index('--dds') + 1] if '--dds' in ARGS else None
@@ -117,7 +118,8 @@ def main():
 
     # --- god rays: radial blur of the bright, unoccluded sky toward the sun
     F = 4
-    small = down(np.concatenate([img, sky[..., None].astype(np.float32)], -1), F)
+    skym = sky & (np.arange(H)[:, None] < RAY_TOP * H)
+    small = down(np.concatenate([img, skym[..., None].astype(np.float32)], -1), F)
     lum = small[..., :3].mean(-1, keepdims=True)
     src = small[..., :3] * small[..., 3:4] * np.clip(lum - RAY_THRESH, 0, None)
     h, w = src.shape[:2]
