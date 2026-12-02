@@ -888,7 +888,7 @@ def jet_textures(out_dir, prefix, stops, speed=150):
     return bases, masks
 
 
-def write_fire_quads(out_dir, name, quads, bases, masks):
+def write_fire_quads(out_dir, name, quads, bases, masks, pairs=None):
     """write_fire for explicit cards: quads = [(p_bl, p_br, p_tr, p_tl, combo)] in FILE units relative to the effect's
     bone (bottom edge = the texture's bottom), combo = which (base, mask) pair of the four. Static meshes with the
     stock fire material (the SHADER scrolls the texture): no skeleton animation for the engine to get wrong."""
@@ -900,7 +900,9 @@ def write_fire_quads(out_dir, name, quads, bases, masks):
     members = proto_vd['Vertices'].members
     skel = root['Skeletons'][0]
     bproto = skel['Bones'][0]
-    combos = [(bases[i % len(bases)], masks[(i * 3 + 1) % len(masks)]) for i in range(4)]
+    # pairs (Bag End v12d, Bilbo's smoke): explicit [(base, mask)] per combo instead of the four mixed pairs; a quad
+    # may carry a 6th item (v at its bottom edge, v at its top edge) so one smoke trail runs on along a bent strip
+    combos = pairs or [(bases[i % len(bases)], masks[(i * 3 + 1) % len(masks)]) for i in range(4)]
     bones = [lmodel.make_bone(bproto, 'Dummy01', -1, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))]
     mats, vds, topos, meshes, textures = [], [], [], [], set()
     for gi, (bn, mn) in enumerate(combos):
@@ -934,7 +936,9 @@ def write_fire_quads(out_dir, name, quads, bases, masks):
                          bn, mn))
         vb = bytearray()
         tris = []
-        for i, (bl, br, tr, tl, _) in enumerate(cards):
+        for i, q in enumerate(cards):
+            bl, br, tr, tl = q[:4]
+            vb_, vt_ = q[5] if len(q) > 5 else (1.0, 0.0)
             P = [np.array(p, np.float64) for p in (bl, br, tr, tl)]
             tan = P[1] - P[0]
             tan /= np.linalg.norm(tan)
@@ -942,7 +946,7 @@ def write_fire_quads(out_dir, name, quads, bases, masks):
             up /= np.linalg.norm(up)
             nrm = np.cross(tan, up)                     # facing the camera like the stock cards (-Y for an upright one)
             nrm /= np.linalg.norm(nrm)
-            for p, (u, v) in zip(P, ((0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0))):
+            for p, (u, v) in zip(P, ((0.0, vb_), (1.0, vb_), (1.0, vt_), (0.0, vt_))):
                 vb += struct.pack('<15f', *p, *nrm, *tan, *(-up), u, v, 0.0)
             b = 4 * i
             tris += [(b, b + 1, b + 2), (b, b + 2, b + 3)]

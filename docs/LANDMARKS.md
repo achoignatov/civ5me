@@ -598,6 +598,24 @@ are `TimedTrigger` files on bones listed in `BoneUsage` (as the stock gold mine 
   slopes the hill eases by half round each trunk (`SHELF_R`), the roots are shorter, thinner and sunk in the turf,
   the trunk's foot starts under the lowest ground round it, grass grows to 3.8 from the trunks. (Level shelves read as
   steps; the trees nearer the summit made the crowns merge in the game's view.)
+  **v12e (the user: Bilbo under the left oak, "detailed as hell", smoking, a looped puff without glitches):**
+  `models/bilbo.py`, an SDF sculpt (Denethor's way: the 730k-triangle sculpt is the bake's AO/relief source, the
+  game mesh decimated to 40k triangles = 31.6k vertices baked, its own extra static + 2048 texture). H 13 (the door is
+  14.4); hobbit proportions; seated pose solved on the real ground (`pose(g)`: feet flat on the slope, leg and arm
+  IK), turned -40 degrees to face down the slope (`BILBO_YAW`); ~270 helix curls on his head, pointed ears, face
+  (sockets, lids, brows, nose, lips round the stem, smile lines); shirt collar/cuffs, burgundy waistcoat with six brass
+  buttons and a watch chain, corduroy jacket (lapels, pocket flaps, cuffs with buttons, skirts on the grass), olive
+  breeches with buttoned bands, bare shins, big feet (toes, nails, 60 curls of foot hair); the pipe with a glowing
+  bowl; ridged-noise creases on the clothes. Materials = the tag of the primitive whose surface a face lies on
+  (`materials`: nearest |distance|, small parts favoured). `SEAT` eases the slope into a nook (0.82, r 10) so he sits
+  with his knees up (on the raw 55-degree slope his legs ran straight). Grass keeps off his footprint (`_in_bilbo`).
+  **Smoke = shader only** (`smoke_effect`, `MEC_BilboSmoke`, bone `fxsmoke` at his lips, fScrollTime 600): two strips
+  of camera-facing fire-material cards (`flames.write_fire_quads` now takes `pairs` and a per-card (v_bottom, v_top)):
+  the PUFF strip from the lips forward and up, widening 0.45 -> 6, its texture one soft cloud per tile, run along the
+  strip with v = 1 - s^1.5 (fast at the lips, slowing and spreading higher), mask in at the lips, out above; the WISP
+  a thin thread from the bowl. Speeds = UV maps' A: `PUFF_SPEED` 46, `WISP_SPEED` 30 (the real rate is in the exe's
+  compiled shaders: tune in game). The landmark's idle is now 600 s (`IDLE_T`; lasting effects re-fire per idle loop),
+  the candles keep their 24 s. 12 models, ~250k vertices.
 
 ## 5. Making a model
 

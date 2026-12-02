@@ -288,6 +288,9 @@ EFFECTS = {
     # Bag End: the candlelight flickering in its windows (puffs.py glow cards), drawn in file units
     'WINDOW_FLICKER': dict(name='ART_DEF_VEFFECT_MEC_WINDOW_FLICKER', model='ART_DEF_MEFFECT_MEC_WINDOW_FLICKER',
                            file='MEC_BagEndFlicker.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),   # Bag End's candles
+    # Bag End v12e: Bilbo's pipe smoke (shader-scrolled puffs and a wisp on still cards, file units)
+    'BILBO_SMOKE': dict(name='ART_DEF_VEFFECT_MEC_BILBO_SMOKE', model='ART_DEF_MEFFECT_MEC_BILBO_SMOKE',
+                        file='MEC_BilboSmoke.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
     # Smaug's snore (2026-11-29, v13): one fume of smoke out of his snout as he breathes out (puffs.py cards, file units)
     # Minas Tirith v4: Denethor's flames (the game's shader fire on cards; bones follow his body, file units)
     'DEN_BLAZE': dict(name='ART_DEF_VEFFECT_MEC_DEN_BLAZE', model='ART_DEF_MEFFECT_MEC_DEN_BLAZE',

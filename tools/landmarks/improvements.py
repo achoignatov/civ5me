@@ -220,10 +220,10 @@ IMPROVEMENTS = [
     dict(key='BAG_END', civ='CIVILIZATION_MEC_HOBBITS', title='Bag End', dir='BagEnd',
          gr2='MEC_LM_BagEnd.gr2',
          textures=['Generic_Grey_8.dds', 'MEC_LM_BagEnd_DIFF.dds', 'MEC_LM_BagEnd_SREF.dds'] +
-                  ['MEC_LM_BagEnd_%d_%s.dds' % (k, t) for k in range(2, 11) for t in ('DIFF', 'SREF')] +
+                  ['MEC_LM_BagEnd_%d_%s.dds' % (k, t) for k in range(2, 12) for t in ('DIFF', 'SREF')] +
                   ['MEC_LM_BagEnd_Eye_DIFF.dds', 'MEC_LM_BagEnd_Eye_SREF.dds'],
          animation=('MEC_LM_BagEnd_Idle.gr2', 'Idle'),
-         bones=['fxglow', 'smoke0', 'fxflick'],
+         bones=['fxglow', 'smoke0', 'fxflick', 'fxsmoke'],
          trigger=('FX_Triggers_MEC_LM_BagEnd.ftsxml', 'MEC_LM_BagEnd_Eye'),
          scale=0.25,
          name_keys=['TXT_KEY_CITY_NAME_MEC_THE_SHIRE'],
@@ -322,6 +322,7 @@ VIS_EFFECTS = [
     ('ART_DEF_VEFFECT_MEC_CHIMNEY_SMOKE', 90.0, 2.4, 'ART_DEF_PEFFECT_DROMON_IDLE_SMOKE', None),
     # Bag End: candlelight flickering in its windows (puffs.py cards: width = light), file units
     ('ART_DEF_VEFFECT_MEC_WINDOW_FLICKER', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_WINDOW_FLICKER'),
+    ('ART_DEF_VEFFECT_MEC_BILBO_SMOKE', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_BILBO_SMOKE'),   # Bilbo's pipe
     # Smaug's snore: one fume of smoke out of his snout as he breathes out (puffs.py cards, file units, Scale 1.0)
     ('ART_DEF_VEFFECT_MEC_SMAUG_FUME', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_SMAUG_FUME'),
     ('ART_DEF_VEFFECT_MEC_DEN_BLAZE', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_DEN_BLAZE'),     # Denethor's flames
@@ -371,6 +372,8 @@ VIS_MODELS = [('ART_DEF_MEFFECT_MEC_EYE_BEAM', 'MEC_EyeBeam.fxsxml'),      # fil
               ('ART_DEF_MEFFECT_MEC_WINDOW_GLOW', 'MEC_BagEndGlow.fxsxml'),  # file in vendor/landmarks/BagEnd
               # the candles' 24 s flicker: fScrollTime = its loop (it restarted every second with the default 1.0)
               ('ART_DEF_MEFFECT_MEC_WINDOW_FLICKER', 'MEC_BagEndFlicker.fxsxml', 24.0),
+              # Bilbo's pipe smoke scrolls in the shader: a long loop, it never visibly restarts
+              ('ART_DEF_MEFFECT_MEC_BILBO_SMOKE', 'MEC_BilboSmoke.fxsxml', BALROG_FIRE_LOOP),
               ('ART_DEF_MEFFECT_MEC_BALROG_GLOW', 'MEC_BalrogGlow.fxsxml'),        # files in vendor/landmarks/Balrog
               ('ART_DEF_MEFFECT_MEC_BALROG_CROWN', 'MEC_BalrogCrown.fxsxml', BALROG_FIRE_LOOP),
               ('ART_DEF_MEFFECT_MEC_BALROG_MANE', 'MEC_BalrogMane.fxsxml', BALROG_FIRE_LOOP),

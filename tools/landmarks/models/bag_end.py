@@ -33,6 +33,7 @@ import os
 import random
 
 from mathutils import Vector
+import numpy as np
 
 import blib
 import sprites
@@ -78,12 +79,15 @@ GATE_X = 7.5                       # the garden gate in the fence along the shor
 TREES = [dict(key='', pos=(19.0, 8.0), seed=1419, fork=24.0, away=None),          # right: the v12c oak, as it is
          dict(key='2', pos=(-20.0, 11.0), seed=2077, fork=33.0, away=(1.0, 0.0))]  # left: taller trunk
 TREE = TREES[0]['pos']
+SEAT = (-23.5, 4.5)                # v12e: Bilbo sits here, in the shade of the left oak (screenshots/bilbo.png)
+BILBO_YAW = -40.0                  # he faces down the slope to the south-west (a three-quarter view)
 SHELF_R = 3.0                      # round each trunk the slope eases (55 %), blending out over 8 units
 CHIM = (12.5, 14.0, 9.0)           # the chimney: local (l, back), height above the turf
 TUFTS = 6800
 TUFTS2 = 4500                      # the second grass part (v12c)
 CROWN = {}
-LOOP = 24.0                        # the idle loop (s) = the candle flicker's loop
+LOOP = 24.0                        # the candle flicker's loop (s)
+IDLE_T = 600.0                     # v12e: the landmark's idle (every lasting effect, Bilbo's smoke, restarts with it)
 
 
 # ----------------------------------------------------------------------------------------------- frames
@@ -158,6 +162,9 @@ def raw_h(x, y):
     """The hill without the cut of Bag End's front: the bell, held down to WALL_H at the front and climbing from
     there in a steep bank of turf (room above the house, and the front stays a hobbit-hole's height)."""
     z = bell_land(x, y)
+    r_ = math.hypot(x - SEAT[0], y - SEAT[1])
+    if r_ < 10.0:                      # Bilbo's seat: a grassy nook where the slope eases under him
+        z = z + (bell_land(*SEAT) - z) * 0.82 * smooth((10.0 - r_) / 6.5)
     for t_ in TREES:                   # a level root shelf round each oak (a knoll on the slope: the root plate)
         r_ = math.hypot(x - t_['pos'][0], y - t_['pos'][1])
         if r_ < SHELF_R + 10.0:
@@ -204,6 +211,8 @@ def lground(l, y):
 
 
 def ground_mat(x, y, z, s):
+    if math.hypot(x - SEAT[0], y - SEAT[1]) < 12.0:          # Bilbo's nook stays green
+        return 'grass'
     return 'earth' if s > 2.6 else 'grass'
 
 
@@ -611,7 +620,8 @@ def grass_tufts(b, rng, n, prefix='grassS'):
         if abs(l) < hd['W'] + 1.0 and -3.0 < back - wall_y(l) < 2.6:
             continue                                               # the flower beds and the wall's foot
         if seg_dist(x, y, path) < 1.6 or math.hypot(x - cx, y - cy) < 3.4 or \
-                any(math.hypot(x - t_['pos'][0], y - t_['pos'][1]) < 3.8 for t_ in TREES):   # grass beds the roots in
+                any(math.hypot(x - t_['pos'][0], y - t_['pos'][1]) < 3.8 for t_ in TREES) or \
+                _in_bilbo(x, y):
             continue
         if math.hypot(x - GATE_X, y - fence_y(GATE_X)) < 2.5:
             continue
@@ -972,8 +982,9 @@ def flicker_cards(k):
 def model_effects(out_dir, k):
     """Our animated model effect besides the glow (build_models.py): the candlelight."""
     import puffs
-    return puffs.write(out_dir, 'MEC_BagEndFlicker', flicker_cards(k), LOOP, tex_fn=puffs.glow_texture,
-                       yaw_spans=1200)
+    files = puffs.write(out_dir, 'MEC_BagEndFlicker', flicker_cards(k), LOOP, tex_fn=puffs.glow_texture,
+                        yaw_spans=1200)
+    return files + smoke_effect(out_dir, k)
 
 
 def preview_overlays(out_dir):
@@ -990,6 +1001,7 @@ def preview_overlays(out_dir):
         wv = hs * math.cos(math.radians(yaw_fn(0.3)))
         P = [(x - wv, y, z - hs), (x + wv, y, z - hs), (x + wv, y, z + hs), (x - wv, y, z + hs)]
         out.append((P, [(0, 1, 2, 3)], [(0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0)], gimg))
+    out += smoke_overlays(out_dir)
     for fn_, half, col in ((river_y, 3.0, (40, 90, 230, 255)), (shore_y, 0.25, (230, 40, 40, 255))):
         img = np.zeros((4, 4, 4), np.uint8)
         img[...] = col
@@ -1001,12 +1013,182 @@ def preview_overlays(out_dir):
     return out
 
 
+# ----------------------------------------------------------------------------------------------- Bilbo (v12e)
+import bilbo as _bilbo                                         # noqa: E402
+BILBO_H = _bilbo.H
+_BJ = {}
+
+
+def _in_bilbo(x, y):
+    """Inside the patch of grass he sits on (his footprint, turned with him): no tufts through his body."""
+    f = _bilbo.rz(-BILBO_YAW) @ np.array((x - SEAT[0], y - SEAT[1], 0.0)) / BILBO_H
+    return -0.24 < f[0] < 0.24 and -0.5 < f[1] < 0.3
+
+
+def _seat():
+    return np.array((SEAT[0], SEAT[1], raw_h(*SEAT)))
+
+
+def _ground_fig(x, y):
+    """The ground under Bilbo in his figure units (0 under his seat)."""
+    o = _seat()
+    w = _bilbo.rz(BILBO_YAW) @ np.array((x, y, 0.0)) * BILBO_H
+    return (raw_h(o[0] + w[0], o[1] + w[1]) - o[2]) / BILBO_H
+
+
+def bilbo_joints():
+    if not _BJ:
+        o = _seat()
+        R = _bilbo.rz(BILBO_YAW)
+        _BJ.update({k: o + R @ (v * BILBO_H) for k, v in _bilbo.pose(_ground_fig).items()})
+    return _BJ
+
+
+def build_bilbo(b):
+    """Bilbo sitting on the grass in the shade of the left oak, smoking his pipe (models/bilbo.py: an SDF sculpt,
+    its own model and 2048 texture; the full sculpt is the source of the baked AO and relief)."""
+    b.normal_fn = None
+    b.tiny_px = 0
+    b.ao_distance = 1.2
+    _bilbo.build(b, _seat(), _ground_fig, yaw=BILBO_YAW)
+    check_shore(b, 'bilbo')
+
+
+# His pipe smoke (v12e, the user: "a realistic puff of smoke without visual glitches, looped"): the game's own
+# flicker-free way (the Balrog's fire, Carn Dum's fog, Smaug's jet): still cards with the stock fire material, the
+# SHADER scrolling the smoke through a fixed mask, nothing animated on bones. Two strips of cards:
+#   * the PUFF: from his lips forward and up, widening; its scrolling texture holds ONE soft billowing cloud per
+#     tile, so a puff leaves his mouth, rises, swells and thins away, then the next; the texture runs along the strip
+#     FAST at his lips and slower higher up (v = 1 - s^1.5), so each puff is blown out quickly, then slows and
+#     spreads like real smoke; the mask fades it in at his lips and out above;
+#   * the WISP: a thin thread of smoke curling up from the glowing bowl all the time.
+# The scroll rates are the UV maps' A (vertical speed, like the stock maps: 255 fastest, 105 'slow', 58 'slow02');
+# the puff's period = one tile at that rate (a guess to tune in game: PUFF_SPEED).
+PUFF_SPEED = 46
+WISP_SPEED = 30
+CAMV = np.array((0.0, -0.62, 0.78)) / np.linalg.norm((0.0, -0.62, 0.78))
+
+
+def _strip(path_fn, width_fn, n, vfn):
+    """Quads along a path, each facing the camera: [(bl, br, tr, tl, (v_bottom, v_top))] in world units."""
+    out = []
+    S = [i / n for i in range(n + 1)]
+    P = [np.array(path_fn(s_)) for s_ in S]
+    for i in range(n):
+        t = P[i + 1] - P[i]
+        t = t / np.linalg.norm(t)
+        side = np.cross(t, CAMV)
+        side /= np.linalg.norm(side)
+        w0, w1 = width_fn(S[i]) / 2, width_fn(S[i + 1]) / 2
+        out.append((P[i] - side * w0, P[i] + side * w0, P[i + 1] + side * w1, P[i + 1] - side * w1,
+                    (vfn(S[i]), vfn(S[i + 1]))))
+    return out
+
+
+def smoke_strips():
+    J = bilbo_joints()
+    m = J['mouth'] + np.array((0.0, -0.2, 0.0))
+    bowl = J['bowl'] + np.array((0.0, 0.0, 0.06 * BILBO_H))
+
+    def puff_path(s_):
+        return m + np.array((2.4 * s_ ** 1.6, -1.9 * (1 - math.exp(-5 * s_)), 0.3 * s_ + 8.8 * s_ ** 1.35))
+
+    def wisp_path(s_):
+        return bowl + np.array((1.0 * s_ ** 1.5 + 0.25 * math.sin(7 * s_), -0.35 * s_, 6.5 * s_))
+    puff = _strip(puff_path, lambda s_: 0.45 + 5.6 * s_ ** 0.85, 16, lambda s_: 1.0 - s_ ** 1.5)
+    wisp = _strip(wisp_path, lambda s_: 0.22 + 1.7 * s_, 10, lambda s_: 1.0 - s_)
+    return puff, wisp
+
+
+def _smoke_textures():
+    """(puff base, puff mask, wisp base, wisp mask) as RGBA float images, top row first (row 0 = v 0 = the strip's
+    far end)."""
+    import flames
+    rng = np.random.default_rng(77)
+    h_, w_ = 256, 128
+    V = (np.arange(h_)[:, None] + 0.5) / h_
+    U = (np.arange(w_)[None, :] + 0.5) / w_
+    # the puff: one cloud per tile (seamless: nothing at the tile's ends), billowing inside, ragged outline
+    cl = flames.periodic_cloud(w_, h_, 501, beta=1.8)
+    cl2 = flames.periodic_cloud(w_, h_, 502, beta=1.2, lo_cut=6.0)
+    warp = (flames.periodic_cloud(w_, h_, 503, beta=2.2) - 0.5) * 0.5
+    r = np.hypot((U - 0.5 + 0.12 * warp) / 0.44, (V - 0.5 + 0.08 * warp) / 0.2)
+    blob = np.clip(1.0 - r ** 2.2, 0, 1) ** 0.8
+    dens = blob * (0.55 + 0.45 * cl) * (0.8 + 0.2 * cl2)
+    pb = np.zeros((h_, w_, 4), np.float32)
+    pb[..., 0] = 214 * (0.7 + 0.3 * dens)
+    pb[..., 1] = 218 * (0.7 + 0.3 * dens)
+    pb[..., 2] = 226 * (0.7 + 0.3 * dens)
+    pb[..., 3] = 255 * np.clip(dens * 1.45, 0, 1)
+    # its mask on the strip: in at the lips, out above; soft sides
+    s_ = (1.0 - V) ** (1 / 1.5)                     # where on the strip a row lies
+    pm = np.zeros((h_, w_, 4), np.float32)
+    pm[..., :3] = 255
+    side = np.clip((1 - np.abs(2 * U - 1)) / 0.3, 0, 1)
+    pm[..., 3] = 255 * np.clip(s_ / 0.07, 0, 1) * np.clip((1.0 - s_) / 0.55, 0, 1) ** 1.2 * side
+    # the wisp: thin threads, streaked along the flow
+    th = flames.periodic_cloud(w_, h_ // 4, 504, beta=1.6)
+    th = np.repeat(th, 4, axis=0)
+    thread = np.clip(1.0 - np.abs(th - 0.5) / 0.08, 0, 1) ** 1.5
+    wb = np.zeros((h_, w_, 4), np.float32)
+    wb[..., :3] = 225
+    wb[..., 3] = 255 * thread
+    wm = np.zeros((h_, w_, 4), np.float32)
+    wm[..., :3] = 255
+    sw = 1.0 - V
+    wm[..., 3] = 255 * np.clip(sw / 0.05, 0, 1) * np.clip(1.0 - sw, 0, 1) ** 1.6 * \
+        np.clip((1 - np.abs(2 * U - 1)) / 0.4, 0, 1) * 0.55
+    del rng
+    return pb, pm, wb, wm
+
+
+def smoke_effect(out_dir, k):
+    """Writes MEC_BilboSmoke (gr2, fxsxml) and its textures; returns the file names."""
+    import dds
+    import flames
+    pb, pm, wb, wm = _smoke_textures()
+    files = []
+    pairs = []
+    for pre, base, mask, speed in (('MEC_BilboPuff', pb, pm, PUFF_SPEED), ('MEC_BilboWisp', wb, wm, WISP_SPEED)):
+        bn, mn = pre + '_FireB0.dds', pre + '_FireM0.dds'
+        dds.write_dxt3(os.path.join(out_dir, bn), np.clip(base, 0, 255).astype(np.uint8))
+        dds.write_dxt3(os.path.join(out_dir, mn), np.clip(mask, 0, 255).astype(np.uint8))
+        flames.uv_map(os.path.join(out_dir, pre + '_FireUV.dds'), 133, 255, 0, speed)     # up the strip = outwards
+        flames.uv_map(os.path.join(out_dir, pre + '_EmberUV.dds'), 255, 255, 0, 0)
+        dds.write_dxt3(os.path.join(out_dir, pre + '_Ember.dds'), np.zeros((64, 64, 4), np.uint8))   # no embers
+        files += [bn, mn, pre + '_FireUV.dds', pre + '_EmberUV.dds', pre + '_Ember.dds']
+        pairs.append((bn, mn))
+    bone = bilbo_joints()['mouth']
+    quads = []
+    for combo, strip in enumerate(smoke_strips()):
+        for (bl, br, tr, tl, vv) in strip:
+            quads.append(tuple(tuple((p - bone) * k) for p in (bl, br, tr, tl)) + (combo, vv))
+    files += flames.write_fire_quads(out_dir, 'MEC_BilboSmoke', quads, None, None, pairs=pairs)
+    return files
+
+
+def smoke_overlays(out_dir):
+    """The smoke for the preview: each strip with its texture at one moment (base x mask), additive."""
+    pb, pm, wb, wm = _smoke_textures()
+    out = []
+    for (base, mask), strip in zip(((pb, pm), (wb, wm)), smoke_strips()):
+        shift = np.roll(base, -int(0.35 * base.shape[0]), axis=0)     # a puff on its way
+        img = shift.copy()
+        img[..., 3] = shift[..., 3] * mask[..., 3] / 255.0
+        img = np.clip(img, 0, 255).astype(np.uint8)
+        for (bl, br, tr, tl, (vb, vt)) in strip:
+            out.append(([tuple(bl), tuple(br), tuple(tr), tuple(tl)], [(0, 1, 2, 3)],
+                        [(0.0, vb), (1.0, vb), (1.0, vt), (0.0, vt)], img))
+    return out
+
+
 def rig():
     """Bones in in-game units: (name, parent, position, effect key or None)."""
     bones = [('fxglow', 'eyeroot', glow_frame()[0], 'WINDOW_GLOW')]
     for name, p, key in smoke_spots():
         bones.append((name, 'eyeroot', p, key))
     bones.append(('fxflick', 'eyeroot', flick_pos(), 'WINDOW_FLICKER'))
+    bones.append(('fxsmoke', 'eyeroot', tuple(bilbo_joints()['mouth']), 'BILBO_SMOKE'))
     return bones
 
 
@@ -1014,10 +1196,11 @@ def _still(t):
     return 0.0
 
 
-GAZE = dict(fn=_still, T=LOOP, spans=60)
+GAZE = dict(fn=_still, T=IDLE_T, spans=60)
 EYE_C = (BAG['x'], BAG['y'], BAG['z'])
 
-EXTRA_STATICS = [('front', build_front, 2048), ('grass', build_grass, 2048), ('grass2', build_grass2, 2048)]
+EXTRA_STATICS = [('front', build_front, 2048), ('grass', build_grass, 2048), ('grass2', build_grass2, 2048),
+                 ('bilbo', lambda b: build_bilbo(b), 2048)]
 for _t in TREES:                    # v12d: each oak = wood + fine twigs + crown, three models of its own
     EXTRA_STATICS += [('wood' + _t['key'], lambda b, t=_t: build_wood(b, t), 2048),
                       ('twigs' + _t['key'], lambda b, t=_t: build_twigs(b, t), 2048),
@@ -1028,5 +1211,8 @@ PREVIEW = [((0, -190, 250), (0, 6, 34), 34),                                    
            ((-120, -120, 100), (0, 0, 22), 38),                                    # from the south-west
            ((0, -150, 150), (0, 9, 78), 40),                                       # the two oaks
            ((-40, -70, 70), (0, 9, 60), 40),                                       # their trunks
-           ((14, -52, 14), (0, -24, 8), 34)]                                       # the door
+           ((14, -52, 14), (0, -24, 8), 34),                                       # the door
+           ((-23.5, -16, 40), (-23.5, 2.0, 32), 34),                               # Bilbo
+           ((-19, -6, 36), (-23.0, 3.0, 33.5), 30),                                # Bilbo close
+           ((-23.5, -40, 60), (-21, 6, 42), 36)]                                   # his smoke
 PREVIEW_EYE = [((0, -60, 30), (0, -26, 2), 36)]

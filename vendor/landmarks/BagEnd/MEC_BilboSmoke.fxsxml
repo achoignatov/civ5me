@@ -1,0 +1,14 @@
+<Asset>
+  <Mesh file="MEC_BilboSmoke.gr2" source="Max" />
+  <Texture file="FX_Fire_Pit_Fire_alpha_02.dds" source="Max" />
+  <Texture file="MEC_BilboPuff_Ember.dds" source="Max" />
+  <Texture file="MEC_BilboPuff_EmberUV.dds" source="Max" />
+  <Texture file="MEC_BilboPuff_FireB0.dds" source="Max" />
+  <Texture file="MEC_BilboPuff_FireM0.dds" source="Max" />
+  <Texture file="MEC_BilboPuff_FireUV.dds" source="Max" />
+  <Texture file="MEC_BilboWisp_Ember.dds" source="Max" />
+  <Texture file="MEC_BilboWisp_EmberUV.dds" source="Max" />
+  <Texture file="MEC_BilboWisp_FireB0.dds" source="Max" />
+  <Texture file="MEC_BilboWisp_FireM0.dds" source="Max" />
+  <Texture file="MEC_BilboWisp_FireUV.dds" source="Max" />
+</Asset>
