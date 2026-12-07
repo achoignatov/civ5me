@@ -10,7 +10,7 @@ landmarks out of it; dark sky, smoke or plain there reads best.
 
 | Civ | Picture | How it was made |
 |---|---|---|
-| Hobbits | the Shire at sunset | Blender: `tools/splash/shire.py` + `post.py` |
+| Hobbits | a hobbit hole's green door under an oak, the Shire at golden hour | **ComfyUI** (2026-12-07): `tools/splash/ai/hobbits_prompt.txt` (seed 7) + `finish.py`. The older Blender scene (`shire.py` + `post.py`) no longer ships |
 | High Elves | Rivendell in a gorge at autumn sunset | Blender: `tools/splash/elves.py` + `post.py --ray_gain 0.4 --exposure 1.18 --ray_top 0.3` |
 | Mordor | the Dark Lord on a crag, Mount Doom, Barad-dûr | **ComfyUI** (2026-12-07): `tools/splash/ai/mordor_prompt_v2.txt` (seed 11) + `finish.py`. The older Blender scene (`mordor.py`, `sauron.py`, `post_mordor.py`) is kept but no longer ships |
 
