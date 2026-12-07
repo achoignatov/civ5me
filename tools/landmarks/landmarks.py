@@ -144,8 +144,11 @@ ALL_LANDMARKS = [
     # 2026-11-25: Orthanc (models/orthanc.py), Isengard's capital: fits its own hex, in-game units written x4
     # (scale 0.25); static part = the Ring, its gate and Orthanc, skinned part (all on the still bone) = Saruman on
     # the summit, the industry, pillars, gates, banners; effects: the staff's white light (STAFF_GLOW), pit fires.
+    # v2 (2026-12-07): the tower alone, 242 high like the Eye, its roots filling the hex; parts: main (rock, roots,
+    # stair, tower to z 100), extra statics 'upper' (tower, summit, horns) and 'saruman' (SDF sculpt); effects: the
+    # staff's stone and the palantir's glow (STAFF_GLOW), the palantir's shader fire (PAL_FIRE).
     dict(key='ORTHANC', title='Orthanc', module='orthanc', model='MEC_LM_Orthanc', scale=0.25,
-         envelope=dict(hex_in=33.6, hex_out=33.6 / 0.8660254, max_height=70.0, min_z=-3.0, max_verts=31900,
+         envelope=dict(hex_in=33.6, hex_out=33.6 / 0.8660254, max_height=250.0, min_z=-3.0, max_verts=31900,
                        max_tris=48000),
          name_keys=[], aliases=[], animated=True, enabled=False),
     # 2026-11-25: Bag End and Hobbiton (models/bag_end.py), the Hobbits' capital (The Shire): fits its own hex, in-game
@@ -286,6 +289,9 @@ EFFECTS = {
     # Orthanc: the white light in the claw of Saruman's staff (glow.py)
     'STAFF_GLOW': dict(name='ART_DEF_VEFFECT_MEC_STAFF_GLOW', model='ART_DEF_MEFFECT_MEC_STAFF_GLOW',
                        file='MEC_OrthancGlow.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
+    # Orthanc v2: the fire of the Eye burning in the palantir (the stock fire material on still cards, file units)
+    'PAL_FIRE': dict(name='ART_DEF_VEFFECT_MEC_PAL_FIRE', model='ART_DEF_MEFFECT_MEC_PAL_FIRE',
+                     file='MEC_PalFire.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
     # Bag End: the warm light of its windows (glow.py) and the chimneys' smoke (the stock idle smoke of the Dromon)
     'WINDOW_GLOW': dict(name='ART_DEF_VEFFECT_MEC_WINDOW_GLOW', model='ART_DEF_MEFFECT_MEC_WINDOW_GLOW',
                         file='MEC_BagEndGlow.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),

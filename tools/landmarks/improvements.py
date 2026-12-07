@@ -209,21 +209,20 @@ IMPROVEMENTS = [
          scale=0.25,
          name_keys=['TXT_KEY_CITY_NAME_MEC_EREBOR'],
          aliases=['Erebor', 'Lonely Mountain', 'The Lonely Mountain']),
-    # Orthanc (tools/landmarks/models/orthanc.py, 2026-11-25), Isengard's capital, fitting its own hex: the Ring of
-    # Isengard (rugged dark rock, higher in the north) cut by the gate (two pylons, an arch, iron doors, banners of the
-    # White Hand); within, the plain torn into fiery pits with timber scaffolds, treadwheel cranes, furnace chimneys,
-    # felled trees, a paved road with pillars and chains; Orthanc in black glossy stone (four faceted piers welded round
-    # an octagonal core, knife-edged roots, fins, lancet windows, the stair, the door, a balcony, the four horns and the
-    # blades between them) and Saruman the White on the summit with his staff and the palantir (user's reference
-    # screenshots/saruman.webp). The staff's white light is an additive model effect (MEC_OrthancGlow on bone fxglow);
-    # six pit fires (fire0..5, TOWER_FIRE). Nothing moves. Static part 26.8k vertices, skinned 15.8k; 2 x 2048 baked.
-    # About +-30.5 x (-32..+34), 64 high.
+    # Orthanc v2 (tools/landmarks/models/orthanc.py, 2026-12-07; v1 with the Ring of Isengard is in git history),
+    # Isengard's capital: the tower alone, 242 high like the Eye of Barad-dur, its knife-edged roots filling the hex on
+    # a low star of black rock: four many-sided piers round an octagonal core, deep channels with lancet windows, the
+    # stair of 27 steps, the door, the balcony, the four horns round the summit floor written with signs; Saruman the
+    # White on it (an SDF sculpt, his own model: the staff of Orthanc in his right hand, the palantir raised high in
+    # his left). Effects: the white stone of the staff and the palantir's red glow (MEC_OrthancGlow, bone fxglow), the
+    # palantir's shader fire (MEC_PalFire, bone fxpal). Nothing moves.
     dict(key='ORTHANC', civ='CIVILIZATION_MEC_ISENGARD', title='Orthanc', dir='Orthanc',
          gr2='MEC_LM_Orthanc.gr2',
-         textures=['Generic_Grey_8.dds', 'MEC_LM_Orthanc_DIFF.dds', 'MEC_LM_Orthanc_SREF.dds',
-                   'MEC_LM_Orthanc_Eye_DIFF.dds', 'MEC_LM_Orthanc_Eye_SREF.dds'],
+         textures=['Generic_Grey_8.dds', 'MEC_LM_Orthanc_DIFF.dds', 'MEC_LM_Orthanc_SREF.dds'] +
+                  ['MEC_LM_Orthanc_%d_%s.dds' % (k, t) for k in (2, 3) for t in ('DIFF', 'SREF')] +
+                  ['MEC_LM_Orthanc_Eye_DIFF.dds', 'MEC_LM_Orthanc_Eye_SREF.dds'],
          animation=('MEC_LM_Orthanc_Idle.gr2', 'Idle'),
-         bones=['fxglow'] + ['fire%d' % i for i in range(6)],
+         bones=['fxglow', 'fxpal'],
          trigger=('FX_Triggers_MEC_LM_Orthanc.ftsxml', 'MEC_LM_Orthanc_Eye'),
          scale=0.25,
          name_keys=['TXT_KEY_CITY_NAME_MEC_ISENGARD'],
@@ -336,6 +335,7 @@ VIS_EFFECTS = [
     ('ART_DEF_VEFFECT_MEC_BRAZIER', 90.0, 0.35, 'ART_DEF_PEFFECT_GREAT_LIGHTHOUSE_FIRE', None),
     # Orthanc: the white light of Saruman's staff (file units, Scale 1.0)
     ('ART_DEF_VEFFECT_MEC_STAFF_GLOW', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_STAFF_GLOW'),
+    ('ART_DEF_VEFFECT_MEC_PAL_FIRE', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_PAL_FIRE'),       # the palantir's fire
     # Bag End: the warm light of its windows (file units, Scale 1.0); chimney smoke = the stock idle smoke of the Dromon
     # (BNW particle), its size a guess (tune after the in-game test)
     ('ART_DEF_VEFFECT_MEC_WINDOW_GLOW', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_WINDOW_GLOW'),
@@ -396,6 +396,7 @@ SMAUG_LOOP = 10.0          # = smaug.LOOP (the breathing)
 VIS_MODELS = [('ART_DEF_MEFFECT_MEC_EYE_BEAM', 'MEC_EyeBeam.fxsxml'),      # file in vendor/landmarks/BaradDur5
               ('ART_DEF_MEFFECT_MEC_GATE_GLOW', 'MEC_EreborGlow.fxsxml'),  # file in vendor/landmarks/Erebor
               ('ART_DEF_MEFFECT_MEC_STAFF_GLOW', 'MEC_OrthancGlow.fxsxml'),  # file in vendor/landmarks/Orthanc
+              ('ART_DEF_MEFFECT_MEC_PAL_FIRE', 'MEC_PalFire.fxsxml', BALROG_FIRE_LOOP),  # Orthanc v2's palantir
               ('ART_DEF_MEFFECT_MEC_WINDOW_GLOW', 'MEC_BagEndGlow.fxsxml'),  # file in vendor/landmarks/BagEnd
               # the candles' 24 s flicker: fScrollTime = its loop (it restarted every second with the default 1.0)
               ('ART_DEF_MEFFECT_MEC_WINDOW_FLICKER', 'MEC_BagEndFlicker.fxsxml', 24.0),
@@ -464,7 +465,7 @@ WARD = 'BUILDING_MEC_FALL_WARD'
 WARD_CLASS = 'BUILDINGCLASS_MEC_FALL_WARD'
 WARD_HP = 10000
 # Fog of war off for human teams.
-REVEAL_MAP = False                          # True for render tests; False for a release
+REVEAL_MAP = True                           # True for render tests; False for a release
 
 
 def improvement(row):
