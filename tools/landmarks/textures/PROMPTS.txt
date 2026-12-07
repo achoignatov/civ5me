@@ -1,0 +1,7 @@
+Qwen-Image 2.1 via ~/Apps/Comfy/bin/comfy-gen, 1024x1024, seed 3 -> turf_qwen_s3.png (Bag End's hill turf, models/bag_end.py turf_maps)
+prompt: Seamless tileable texture, straight top-down orthographic photograph of lush English summer meadow turf on a grassy hill in the Shire: dense short green grass blades, clover leaves, a few tiny white daisies and yellow buttercups, small mossy patches, rich natural varied greens, flat even soft overcast daylight, no shadows, no horizon, no perspective, uniform density across the whole frame, photorealistic PBR ground texture
+negative: perspective, horizon, sky, trees, path, rocks, large flowers, text, watermark, border, vignette, blurry
+
+Qwen-Image 2.1, 1024x1024, seeds 5, 9, 14 -> oak_qwen_s5/s9/s14.png (Bag End's oak leaves, sprites.photo_spray)
+prompt: Botanical studio photograph of a single cut sprig of English oak (Quercus robur) in high summer, a short woody twig rising from the bottom centre of the frame and forking, ending in dense rosettes of lobed oak leaves, mature deep olive green leaves with a few fresher yellow-green young leaves, natural matte leaves, isolated on a pure flat white background, evenly lit, no shadow, sharp focus, the whole sprig inside the frame
+negative: acorns, flowers, pot, vase, hand, table, shadow, text, watermark, border, blurry, cropped

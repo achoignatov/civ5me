@@ -1,4 +1,6 @@
-"""Bag End v12: the landmark of the Hobbits' capital, The Shire (an IMPROVEMENT, docs/LANDMARKS.md).
+"""Bag End v13 (2026-12-07, the HYBRID: v12 hand-built, its hill turf and oak leaves from ComfyUI Qwen-Image
+photographs, textures/PROMPTS.txt; a whole TRELLIS image-to-3D Bag End, models/bag_end_ai.py, fell apart at the game's
+polycount). v12: the landmark of the Hobbits' capital, The Shire (an IMPROVEMENT, docs/LANDMARKS.md).
 
 2026-11-30, a complete redesign (the user: "impressive and noticeable like Barad-dur, Minas Tirith and Treebeard";
 the area marked in screenshots/bag-end-old.png). v1-v11 (the garden in its own hex, Bilbo and Gandalf smoking) are in
@@ -287,6 +289,45 @@ def card_n(b, mat, c, facing, w, hgt, n, roll=0.0):
 
 
 # ----------------------------------------------------------------------------------------------- materials
+# v13 (the hybrid, 2026-12-07): the hill's turf is a photographic texture from ComfyUI's Qwen-Image
+# (textures/turf_qwen_s3.png, its prompt in textures/PROMPTS.txt), made seamless, graded to the v12c green and
+# painted over the hill from above; everything else stays hand-built
+TURF_PNG = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'textures', 'turf_qwen_s3.png')
+TURF_PERIOD = 18.0                 # units per repeat of the 1024 px photo
+TURF_MEAN = (0.31, 0.55, 0.15)     # sRGB mean it is graded to (the v12c grass, a touch warmer)
+TURF_DETAIL = 1.0                  # its variation about the mean (1 = as photographed)
+_TURF = {}
+
+
+def turf_maps():
+    """(height HxW float 0..1, albedo HxWx3 uint8 sRGB): the Qwen turf, seamless, graded."""
+    if 'maps' in _TURF:
+        return _TURF['maps']
+    from PIL import Image
+    im = np.asarray(Image.open(TURF_PNG).convert('RGB'), dtype=np.float32) / 255.0
+    n = min(im.shape[:2])
+    im = im[:n, :n]
+    # seamless: cross-fade with a copy rolled by half a tile, each weighted by its distance from its own seams
+    t = (np.arange(n) + 0.5) / n
+    ea = np.minimum(t, 1.0 - t)
+    eb = np.abs(t - 0.5)
+    wa = np.minimum.outer(ea, ea) ** 2
+    wb = np.minimum.outer(eb, eb) ** 2
+    w = (wa / (wa + wb + 1e-9))[..., None]
+    im = im * w + np.roll(im, (n // 2, n // 2), (0, 1)) * (1.0 - w)
+    # grade: the photo moved as it is to the v12c green (an additive shift keeps its own blades, clover and dry tips)
+    lum = im @ np.asarray((0.3, 0.6, 0.1), np.float32)
+    alb = np.asarray(TURF_MEAN, np.float32) + TURF_DETAIL * (im - im.reshape(-1, 3).mean(0))
+    alb = np.rint(np.clip(alb, 0.0, 1.0) * 255).astype(np.uint8)
+    # height: the luminance with its broad shading taken out (blades and clover up, the gaps down)
+    f = np.fft.fftfreq(n)
+    g = np.exp(-(np.add.outer(f ** 2, f ** 2)) * (2 * math.pi * 24.0) ** 2 / 2.0)
+    hp = lum - np.real(np.fft.ifft2(np.fft.fft2(lum) * g))
+    hh = np.clip(0.5 + hp / (4.0 * hp.std()), 0.0, 1.0).astype(np.float32)
+    _TURF['maps'] = (hh, alb)
+    return _TURF['maps']
+
+
 def land_palette():
     # v12c (the user: "more saturated green"): a lush summer green
     material('grass', h('4a8e24'), h('3f7d1f'), zramp=[(FLOOR, h('3f7d1e')), (8.0, h('478a22')), (24.0, h('4f9626')),
@@ -295,6 +336,9 @@ def land_palette():
     blib.PALETTE['grass'].update(scale=0.35, cavity=0.45,
                                  speckle=[(3.5, 0.05, h('eeeee4')), (2.6, 0.04, h('e8c62a')), (1.6, 0.22, h('2c6514')),
                                           (2.2, 0.16, h('6cb236')), (3.0, 0.02, h('c8467a'))])
+    hh, alb = turf_maps()
+    blib.PALETTE['grass'].update(heightimg=dict(key='turf', height=hh, albedo=alb, map='top', period=TURF_PERIOD,
+                                                bump=0.05, cavity=0.3, mix=0.8))
     material('earth', h('6d5e45'), h('5a4d39'))
     blib.PALETTE['earth'].update(scale=0.6, cracks=0.8, cavity=0.4, speckle=[(2.5, 0.2, h('5f7a3a'))])
     material('stone', h('948670'), h('7f735f'))                       # mortared field stone, warm
@@ -318,13 +362,17 @@ GRASS_SPRITES = {
     'grassT': [lambda: sprites.meadow_tuft(31, kind='meadow', light=0.04), lambda: sprites.meadow_tuft(32, kind='clover'),
                lambda: sprites.meadow_tuft(33, kind='seeds'), lambda: sprites.meadow_tuft(34, kind='lush'),
                lambda: sprites.meadow_tuft(35, kind='sunlit'), lambda: sprites.meadow_tuft(36, kind='seeds', light=0.06)]}
-LEAF_SPRITES = [                   # six oak shoots, from the crown's shade to its sun
-    ('leafS0', lambda: sprites.oak_spray(11, light=-0.24, sat=0.04)),
-    ('leafS1', lambda: sprites.oak_spray(14, light=-0.12)),
-    ('leafS2', lambda: sprites.oak_spray(12, light=0.0)),
-    ('leafS3', lambda: sprites.oak_spray(15, light=0.06, hue=-0.008)),
-    ('leafS4', lambda: sprites.oak_spray(13, light=0.14, young=0.22)),
-    ('leafS5', lambda: sprites.oak_spray(16, light=0.22, young=0.32))]
+_TEX_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'textures')
+_OAK = lambda s: os.path.join(_TEX_DIR, 'oak_qwen_s%d.png' % s)
+# v13 (the hybrid): six oak sprigs, from the crown's shade to its sun, cut out of three PHOTOGRAPHS made with
+# ComfyUI's Qwen-Image (textures/PROMPTS.txt); v12c painted them (sprites.oak_spray)
+LEAF_SPRITES = [
+    ('leafS0', lambda: sprites.photo_spray(_OAK(5), light=-0.46, sat=0.2)),
+    ('leafS1', lambda: sprites.photo_spray(_OAK(9), light=-0.40, sat=0.2)),
+    ('leafS2', lambda: sprites.photo_spray(_OAK(14), light=-0.33, sat=0.2)),
+    ('leafS3', lambda: sprites.photo_spray(_OAK(5), light=-0.27, sat=0.2)),
+    ('leafS4', lambda: sprites.photo_spray(_OAK(9), light=-0.20, sat=0.15)),
+    ('leafS5', lambda: sprites.photo_spray(_OAK(14), light=-0.13, sat=0.15))]
 
 
 def grass_palette(prefix='grassS'):

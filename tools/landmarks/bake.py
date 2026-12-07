@@ -533,7 +533,7 @@ def _object(b, glow):
         for poly in ob.data.polygons:
             poly.select = poly.material_index not in spr
         bpy.ops.object.mode_set(mode='EDIT')
-    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.004, area_weight=0.0,
+    bpy.ops.uv.smart_project(angle_limit=math.radians(getattr(b, 'uv_angle', 60)), island_margin=0.004, area_weight=0.0,
                              correct_aspect=True, scale_to_bounds=False)
     bpy.ops.object.mode_set(mode='OBJECT')
     # palette uv_boost: those materials' islands get more texture (sharper), then everything is packed again
@@ -626,7 +626,15 @@ def _bake(ob, kind, px, colorspace, samples=1, src=None, extrusion=0.6):
         sc.render.bake.use_pass_direct = False
         sc.render.bake.use_pass_indirect = False
         sc.render.bake.use_pass_color = True
-        bpy.ops.object.bake(type='DIFFUSE', pass_filter={'COLOR'})
+        kw = {}
+        if src is not None:
+            src.select_set(True)
+            ob.select_set(True)
+            bpy.context.view_layer.objects.active = ob
+            kw = dict(use_selected_to_active=True, cage_extrusion=extrusion, max_ray_distance=extrusion * 2)
+        bpy.ops.object.bake(type='DIFFUSE', pass_filter={'COLOR'}, **kw)
+        if src is not None:
+            src.select_set(False)
     elif kind in ('AO', 'NORMAL'):
         sc.world = sc.world or bpy.data.worlds.new('W')
         kw = {}
@@ -645,6 +653,37 @@ def _bake(ob, kind, px, colorspace, samples=1, src=None, extrusion=0.6):
     a = np.empty(px * px * 4, np.float32)
     img.pixels.foreach_get(a)
     return a.reshape(px, px, 4)[::-1]               # top row first
+
+
+def _albedo_src(srcs):
+    """b.albedo_src = [dict(verts, tris, uv (per corner), albedo (HxWx3 uint8 sRGB, top row first))]: one object
+    with an image-textured material per source, the colour source of the DIFFUSE bake."""
+    import sdf
+    obs = []
+    for i, d in enumerate(srcs):
+        ob = sdf.to_blender('albsrc%d' % i, np.asarray(d['verts']), np.asarray(d['tris']))
+        me = ob.data
+        ul = me.uv_layers.new(name='UV')
+        ul.data.foreach_set('uv', np.asarray(d['uv'], np.float32).reshape(-1, 2).ravel())
+        me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool))
+        mat = bpy.data.materials.new('albsrc%d' % i)
+        mat.use_nodes = True
+        nt = mat.node_tree
+        tex = nt.nodes.new('ShaderNodeTexImage')
+        tex.image = _np_image('albsrc_img%d' % i, d['albedo'], True)
+        tex.interpolation = 'Linear'
+        nt.links.new(tex.outputs['Color'], nt.nodes['Principled BSDF'].inputs['Base Color'])
+        me.materials.append(mat)
+        ob.select_set(False)
+        obs.append(ob)
+    if len(obs) > 1:
+        bpy.ops.object.select_all(action='DESELECT')
+        for o in obs:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = obs[0]
+        bpy.ops.object.join()
+    obs[0].select_set(False)
+    return obs[0]
 
 
 def _hires(b):
@@ -668,7 +707,14 @@ def process(b, px=1024, ao_samples=48, ao_strength=0.65):
     me = ob.data
     bpy.context.scene.world = bpy.data.worlds.new('W')
     bpy.context.scene.world.light_settings.distance = getattr(b, 'ao_distance', 3.0)
-    diff = _bake(ob, 'DIFFUSE', px, 'Linear Rec.709')       # linear albedo
+    if getattr(b, 'albedo_src', None):
+        # a TEXTURED high-resolution source (glbmesh.py: a TRELLIS.2 mesh with its own painted texture): its colour
+        # is baked onto the game mesh (selected to active), the game mesh's own materials only give SREF and AO
+        src = _albedo_src(b.albedo_src)
+        diff = _bake(ob, 'DIFFUSE', px, 'Linear Rec.709', src=src, extrusion=getattr(b, 'hires_extrusion', 0.6))
+        bpy.data.objects.remove(src, do_unlink=True)
+    else:
+        diff = _bake(ob, 'DIFFUSE', px, 'Linear Rec.709')   # linear albedo
     emit = _bake(ob, 'EMIT', px, 'Non-Color')
     # lava materials: their glowing seams are exempt from the relief shading below (emission blue = 1 - glow)
     has_lava = any(blib.PALETTE[n].get('lava') for n in b.mat_names)

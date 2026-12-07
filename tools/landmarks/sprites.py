@@ -505,6 +505,39 @@ def oak_spray(seed, px=512, light=0.0, hue=0.0, sat=0.0, young=0.15, bark=(0.30,
     return np.clip(np.rint(img * 255), 0, 255).astype(np.uint8)
 
 
+def photo_spray(path, px=512, light=0.0, warm=0.0, sat=0.0):
+    """A cut-out from a PHOTOGRAPH of a sprig on a white ground (Bag End v13: ComfyUI Qwen-Image oak sprigs,
+    textures/PROMPTS.txt): the white keyed out (and its spill taken off the leaf edges), cropped square round the
+    sprig with its stem at the bottom middle, as oak_spray lays its twig. light scales the brightness (the crown's
+    shade to its sun), warm shifts it towards yellow-green (young leaves in the sun), sat scales the colourfulness."""
+    from PIL import Image
+    im = np.asarray(Image.open(path).convert('RGB'), np.float32) / 255.0
+    d = 1.0 - im.min(axis=2)                                            # how far from white
+    a = np.clip((d - 0.07) / 0.16, 0.0, 1.0)
+    a = a * a * (3 - 2 * a)
+    rgb = np.where(a[..., None] > 0.01, (im - (1.0 - a[..., None])) / np.maximum(a[..., None], 0.01), 0.0)
+    rgb = np.clip(rgb, 0.0, 1.0)
+    ys, xs = np.nonzero(a > 0.5)
+    y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    foot = a[y1 - max(4, (y1 - y0) // 30):y1, x0:x1]                    # the stem's foot: its x
+    fx = x0 + float((foot.sum(0) * np.arange(x1 - x0)).sum() / max(1e-6, foot.sum()))
+    S = int(max(y1 - y0, 2 * max(fx - x0, x1 - fx)) * 1.03) + 2
+    out = np.zeros((S, S, 4), np.float32)
+    ox, oy = int(round(fx - S / 2)), y1 - S                             # the foot at the bottom middle
+    sx0, sy0 = max(0, ox), max(0, oy)
+    sx1, sy1 = min(im.shape[1], ox + S), min(im.shape[0], oy + S)
+    out[sy0 - oy:sy1 - oy, sx0 - ox:sx1 - ox, :3] = rgb[sy0:sy1, sx0:sx1]
+    out[sy0 - oy:sy1 - oy, sx0 - ox:sx1 - ox, 3] = a[sy0:sy1, sx0:sx1]
+    c = out[..., :3] * (1.0 + light) + np.asarray((0.6, 0.35, -0.2)) * warm
+    lum = (c @ np.asarray((0.3, 0.6, 0.1)))[..., None]
+    out[..., :3] = np.clip(lum + (c - lum) * (1.0 + sat), 0, 1)
+    w = out[..., 3:4]                                                   # no dark fringe when it is scaled down
+    mean = (out[..., :3] * w).sum((0, 1)) / max(1e-6, w.sum())
+    out[..., :3] = np.where(w > 0.01, out[..., :3], mean)
+    img = Image.fromarray(np.rint(out * 255).astype(np.uint8), 'RGBA').resize((px, px), Image.LANCZOS)
+    return np.asarray(img).copy()
+
+
 GRASS_DARK = (0.04, 0.15, 0.02)
 GRASS_MID = (0.13, 0.40, 0.05)
 GRASS_TIP = (0.36, 0.66, 0.12)
