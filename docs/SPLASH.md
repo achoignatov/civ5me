@@ -12,6 +12,7 @@ landmarks out of it; dark sky, smoke or plain there reads best.
 |---|---|---|
 | Hobbits | a hobbit hole's green door under an oak, the Shire at golden hour | **ComfyUI** (2026-12-07): `tools/splash/ai/hobbits_prompt.txt` (seed 7) + `finish.py`. The older Blender scene (`shire.py` + `post.py`) no longer ships |
 | High Elves | Rivendell in a gorge at autumn sunset | Blender: `tools/splash/elves.py` + `post.py --ray_gain 0.4 --exposure 1.18 --ray_top 0.3` |
+| Goblins (Moria) | the Bridge of Khazad-dûm: the Balrog wreathed in fire (sword and whip) over a goblin horde on the left, the lone grey wizard with his staff of white light on the bridge on the right, the abyss and the Dwarrowdelf's pillars under the panel | **ComfyUI** (2026-12-07): `tools/splash/ai/moria_prompt.txt` (seed 11 of 11/23/37/5) + `finish.py` → `src/MEC/Goblins/Art/DOM_Goblins.dds` (overrides the original mod's picture) |
 | Mordor | the Dark Lord on a crag, Mount Doom, Barad-dûr | **ComfyUI** (2026-12-07): `tools/splash/ai/mordor_prompt_v2.txt` (seed 11) + `finish.py`. The older Blender scene (`mordor.py`, `sauron.py`, `post_mordor.py`) is kept but no longer ships |
 
 ## Two ways to make one
