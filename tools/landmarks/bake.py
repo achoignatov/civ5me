@@ -719,6 +719,16 @@ def process(b, px=1024, ao_samples=48, ao_strength=0.65):
     # lava materials: their glowing seams are exempt from the relief shading below (emission blue = 1 - glow)
     has_lava = any(blib.PALETTE[n].get('lava') for n in b.mat_names)
     wgt = emit[..., 2:3] if has_lava else 1.0
+    hot = None
+    if getattr(b, 'hot_keep', None):
+        # a painted source with GLOWING parts in its own colours (the AI Balrog's lava seams, burning eyes): hot,
+        # red-dominant pixels are exempt from the AO and relief darkening, like the lava materials' seams
+        lo_, hi_ = b.hot_keep
+        r, g, bl = diff[..., 0], diff[..., 1], diff[..., 2]
+        t = np.clip((r - np.maximum(bl * 2.0, g * 0.6) - lo_) / (hi_ - lo_), 0.0, 1.0)
+        hot = (t * t * (3 - 2 * t))[..., None]
+        wgt = wgt * (1.0 - hot)
+        print('bake: hot_keep %.1f%% of the texture exempt' % (100.0 * float((hot > 0.5).mean())))
     bump_nodes = [sl.material.node_tree.nodes['BUMP'] for sl in ob.material_slots
                   if 'BUMP' in sl.material.node_tree.nodes]
     if bump_nodes:
@@ -846,6 +856,8 @@ def process(b, px=1024, ao_samples=48, ao_strength=0.65):
             st[0] += 1; st[1] += c < 0.05; st[2] += poly.area
         for k, (n, dark, area) in sorted(stats.items()):
             print('BAKE_DEBUG %-14s %s faces %5d dark %5d area %.2f' % (k[0], k[1], n, dark, area))
+    if hot is not None:
+        aow = aow * (1.0 - hot)
     lin = diff[..., :3] * (1.0 - ao_strength * aow * (1.0 - ao))     # materials with ao=False are not darkened
     srgb = np.where(lin <= 0.0031308, lin * 12.92, 1.055 * np.power(np.clip(lin, 0, None), 1 / 2.4) - 0.055)
     srgb = np.clip(srgb, 0, 1)

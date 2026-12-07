@@ -187,8 +187,10 @@ ALL_LANDMARKS = [
     # the Balrog clawing his way out of a molten rift; hands in the neighbouring hexes, wings half-spread behind; in-game
     # units written x4 (scale 0.25). Static part = the rift; extra statics = torso, arms, wings; skinned part = the
     # head (turns slowly) with the effect bones: animated flame tongues (flames.py), stock fires, the glow of eyes/maw.
-    dict(key='BALROG', title='The Balrog', module='balrog', model='MEC_LM_Balrog', scale=0.25,
-         envelope=dict(hex_in=100.0, hex_out=100.0 / 0.8660254, max_height=112.0, min_z=-1.0, max_verts=31900,
+    # 2026-12-07: the Balrog REDONE BY AI (models/balrog_ai.py: Qwen-Image picture -> TRELLIS.2 mesh), taller (~140),
+    # the same mound, rift and shader fire; the sculpted v8 stays in models/balrog.py (module='balrog' to go back)
+    dict(key='BALROG', title='The Balrog', module='balrog_ai', model='MEC_LM_Balrog', scale=0.25,
+         envelope=dict(hex_in=100.0, hex_out=100.0 / 0.8660254, max_height=160.0, min_z=-3.0, max_verts=31900,
                        max_tris=48000),
          name_keys=[], aliases=[], animated=True, enabled=False),
     # 2026-11-26: Minas Morgul (models/minas_morgul.py), the Witch-king's city (a Mordor city, matched by name): the
@@ -347,6 +349,11 @@ EFFECTS = {
                          file='MEC_BalrogForeL.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
     'BALROG_FORER': dict(name='ART_DEF_VEFFECT_MEC_BALROG_FORER', model='ART_DEF_MEFFECT_MEC_BALROG_FORER',
                          file='MEC_BalrogForeR.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
+    # the AI Balrog (balrog_ai.py, 2026-12-07): both horns engulfed in fire
+    'BALROG_HORNL': dict(name='ART_DEF_VEFFECT_MEC_BALROG_HORNL', model='ART_DEF_MEFFECT_MEC_BALROG_HORNL',
+                         file='MEC_BalrogHornL.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
+    'BALROG_HORNR': dict(name='ART_DEF_VEFFECT_MEC_BALROG_HORNR', model='ART_DEF_MEFFECT_MEC_BALROG_HORNR',
+                         file='MEC_BalrogHornR.fxsxml', scale=1.0, rotation=(0.0, 0.0, 0.0)),
     # Minas Morgul: the glow of the Mouth and the defaced Moon (glow.py), the pillar of light (a still additive quad),
     # green witch-fire on the crown, in the Mouth and on the beacons, the rising vapour (flames.write_fire, tinted)
     'MORGUL_GLOW': dict(name='ART_DEF_VEFFECT_MEC_MORGUL_GLOW', model='ART_DEF_MEFFECT_MEC_MORGUL_GLOW',

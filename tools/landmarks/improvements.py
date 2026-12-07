@@ -62,13 +62,18 @@ IMPROVEMENTS = [
     # "one layer renders exactly as I want, another flickers massively when zoomed in: drop it; hide the stock
     # buildings"): the stock particle fires removed (only our flame tongues remain); he rises from a rocky mound 6.5
     # high in game (the stock houses, drawn at ground level, are under it), the magma pool on its top.
+    # 2026-12-07 v9: the Balrog REDONE BY AI (models/balrog_ai.py): Qwen-Image picture -> TRELLIS.2 mesh, the picture
+    # projected back on as its texture (tools/landmarks/ai/project_paint.py), tipped back to face the camera, ~140
+    # high, in 6 static parts on v8's mound; the shader fire on the crown, BOTH HORNS (new sets), skull, shoulders,
+    # back and arms (no eye glow quad: the painted eyes glow)
     dict(key='MORIA', civ='CIVILIZATION_MEC_GOBLINS', title='Moria', dir='Balrog',
          gr2='MEC_LM_Balrog.gr2',
          textures=['Generic_Grey_8.dds', 'MEC_LM_Balrog_DIFF.dds', 'MEC_LM_Balrog_SREF.dds'] +
-                  ['MEC_LM_Balrog_%d_%s.dds' % (k, t) for k in (2, 3, 4, 5, 6) for t in ('DIFF', 'SREF')] +
+                  ['MEC_LM_Balrog_%d_%s.dds' % (k, t) for k in (2, 3, 4, 5, 6, 7) for t in ('DIFF', 'SREF')] +
                   ['MEC_LM_Balrog_Eye_DIFF.dds', 'MEC_LM_Balrog_Eye_SREF.dds'],
          animation=('MEC_LM_Balrog_Idle.gr2', 'Idle'),
-         bones=['fxglow', 'fxcrown', 'fxheadf', 'fxmane', 'fxbody', 'fxarml', 'fxforel', 'fxarmr', 'fxforer'],
+         bones=['fxcrown', 'fxhornl', 'fxhornr', 'fxheadf', 'fxmane', 'fxbody', 'fxarml', 'fxarmr', 'fxforel',
+                'fxforer'],
          trigger=('FX_Triggers_MEC_LM_Balrog.ftsxml', 'MEC_LM_Balrog_Eye'),
          scale=0.125,     # v2 (user: 'around half the size')
          name_keys=['TXT_KEY_CITY_NAME_MEC_MORIA'],
@@ -363,6 +368,8 @@ VIS_EFFECTS = [
     ('ART_DEF_VEFFECT_MEC_BALROG_BODY', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_BALROG_BODY'),
     ('ART_DEF_VEFFECT_MEC_BALROG_FOREL', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_BALROG_FOREL'),
     ('ART_DEF_VEFFECT_MEC_BALROG_FORER', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_BALROG_FORER'),
+    ('ART_DEF_VEFFECT_MEC_BALROG_HORNL', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_BALROG_HORNL'),
+    ('ART_DEF_VEFFECT_MEC_BALROG_HORNR', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_BALROG_HORNR'),
     # (v4: the stock lighthouse fires BALROG_BLAZE / FIRE / PIT were removed: they flickered wildly when zoomed in)
     # Carn Dum: model effects in file units (Scale 1.0)
     ('ART_DEF_VEFFECT_MEC_CARN_GLOW', 0.0, 1.0, None, 'ART_DEF_MEFFECT_MEC_CARN_GLOW'),
@@ -409,6 +416,8 @@ VIS_MODELS = [('ART_DEF_MEFFECT_MEC_EYE_BEAM', 'MEC_EyeBeam.fxsxml'),      # fil
               ('ART_DEF_MEFFECT_MEC_BALROG_ARMR', 'MEC_BalrogArmR.fxsxml', BALROG_FIRE_LOOP),
               ('ART_DEF_MEFFECT_MEC_BALROG_HEAD', 'MEC_BalrogHead.fxsxml', BALROG_FIRE_LOOP),
               ('ART_DEF_MEFFECT_MEC_BALROG_BODY', 'MEC_BalrogBody.fxsxml', BALROG_FIRE_LOOP),
+              ('ART_DEF_MEFFECT_MEC_BALROG_HORNL', 'MEC_BalrogHornL.fxsxml', BALROG_FIRE_LOOP),
+              ('ART_DEF_MEFFECT_MEC_BALROG_HORNR', 'MEC_BalrogHornR.fxsxml', BALROG_FIRE_LOOP),
               ('ART_DEF_MEFFECT_MEC_BALROG_FOREL', 'MEC_BalrogForeL.fxsxml', BALROG_FIRE_LOOP),
               ('ART_DEF_MEFFECT_MEC_BALROG_FORER', 'MEC_BalrogForeR.fxsxml', BALROG_FIRE_LOOP),
               # Minas Morgul (files in vendor/landmarks/MinasMorgul): the glow and the pillar are still; the fires and
