@@ -77,7 +77,7 @@ Everything except True Start Location (TSL) is plain database/art content. TSL w
 - **Dynamic city naming:** stores the text key, so each player sees the name in their own game language.
 - **Wood Elves script:** fixed an undefined range variable, a crash on dead units, a territory check that always tested player 0's territory, and logging on every unit move.
 - **One pack:** the database result was checked to be identical to loading the six originals in order.
-- **Hobbits, Mordor and High Elves loading screens:** new 4K (3840×2160) pictures rendered in Blender by `tools/splash/` (no AI image): the Shire at sunset; Sauron on a lava-cracked crag of Gorgoroth with Mount Doom erupting and Barad-dûr's Eye far off; Rivendell (the game's own landmark model at full resolution) glowing on its rock in a Lauterbrunnen-like gorge of ribbon waterfalls at an autumn sunset. They replace `DOM_Hobbits.dds`, `DOM_Mordor.dds` and `DOM_High_Elves.dds` and fill the whole screen: the pack overrides the front-end `LoadScreen.lua`, which stretches the pictures listed in `tools/splash/MEDLC_FullscreenDOM.lua` to cover the screen. Every other civ keeps its stock 1024×768 picture.
+- **Hobbits, Mordor and High Elves loading screens:** new 4K (3840×2160) pictures: the Shire at sunset (Blender); the Dark Lord on a crag of Gorgoroth with Mount Doom erupting and Barad-dûr's Eye far off (generated locally with ComfyUI / Qwen-Image 2.1, see [`docs/SPLASH.md`](docs/SPLASH.md)); Rivendell (Blender, the game's own landmark model at full resolution) glowing on its rock in a Lauterbrunnen-like gorge of ribbon waterfalls at an autumn sunset. They replace `DOM_Hobbits.dds`, `DOM_Mordor.dds` and `DOM_High_Elves.dds` and fill the whole screen: the pack overrides the front-end `LoadScreen.lua`, which stretches the pictures listed in `tools/splash/MEDLC_FullscreenDOM.lua` to cover the screen. Every other civ keeps its stock 1024×768 picture.
 
 ## What to check in a test game
 
@@ -115,9 +115,10 @@ tools/render.py       print a Civ5Map as text (terrain check)
 tools/dbreplay.py     replay mod XML/SQL on a copy of the game DB and report errors
 tools/mockciv.lua     mock of the Civ5 map Lua API   tools/simulate.py  run a map script through it (Lua 5.1 via lupa)
 tools/testmatrix.py / determinism.py / ingametest.py / dlctest.py   test runs
-tools/splash/         the loading-screen pictures (Blender scenes, Cycles, then numpy post-processing that writes the DDS):
+tools/splash/         the loading-screen pictures, see docs/SPLASH.md (Blender scenes + numpy post, or ComfyUI):
                       shire.py + post.py -> src/MEC/Hobbits/Art/DOM_Hobbits.dds;
-                      mordor.py (+ sauron.py, splashlib.py) + post_mordor.py -> src/MEC/Mordor/Art/DOM_Mordor.dds;
+                      ai/mordor_prompt_v2.txt (ComfyUI, Qwen-Image 2.1) + ai/finish.py -> src/MEC/Mordor/Art/DOM_Mordor.dds
+                      (the older Blender scene mordor.py/sauron.py/post_mordor.py no longer ships);
                       elves.py (+ the landmark's models/rivendell.py) + post.py --ray_gain 0.4 --exposure 1.18
                       --ray_top 0.3 -> "src/MEC/High Elves/Art/DOM_High_Elves.dds"
 tools/landmarks/      capital landmark models and their pack integration (see below; tools/capitals/ = model library + drafts)

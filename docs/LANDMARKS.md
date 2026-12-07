@@ -74,6 +74,7 @@ pieces into fixed slots around randomly laid-out houses. Do not go back to it.
 | Model scripts (Blender) | `tools/landmarks/models/*.py`; first-generation drafts of all 14 capitals and 26 city-states in `tools/capitals/models/*.py` |
 | Blender driver, texture baking, gr2 writers | `tools/landmarks/build_models.py`, `bake.py`, `lmodel.py`, `beam.py`, `granim.py`; `tools/capitals/` (`blib.py` primitives, `gr2.py`, `civ5model.py`) |
 | Reference art | `eye-as-it-should-be.png` (the film still Barad-dûr v5 follows) |
+| Local GPU tools (outside the repo) | `~/Apps/Comfy` (see its `README.md` and [`SPLASH.md`](SPLASH.md)): `blender-gpu` = Blender 5.3 with HIP Cycles on the RX 6900 XT (~3× faster renders/bakes than the CPU-only system `blender`; the build scripts have only been verified with the system Blender); ComfyUI image generation (reference/concept art, textures) and TRELLIS.2 image→3D (a first-pass mesh to sculpt from, not shippable as is) |
 
 ```
 python3 tools/build.py && python3 tools/build_dlc.py --zip     # the pack, landmarks from vendor/ (no Blender needed)
